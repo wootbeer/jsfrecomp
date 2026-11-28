@@ -2817,19 +2817,20 @@ static float side_piece(const float b[4], float a)
 
 static float hud_anchor(const float b[4], int rtw, int rth)
 {
-    float w3 = (float)rtw / 3.0f, margin = 0.12f * (float)rtw;
+    float w3 = (float)rtw / 3.0f;
     float cy = 0.5f * (b[1] + b[3]);
 
-    /* A small piece near the side of the 4:3 screen -- the markers that
-     * point at targets off the screen -- stays against that side of the
-     * wide one, HUD centered or not; in the top or bottom part only with
-     * HUD Edges, where the centered HUD keeps its corner panels. */
+    /* A marker that points at a target off the screen: a small piece on
+     * the way from the middle toward a target the game gave an arrow
+     * (jsf_widescreen_arrow_at). Not by its place alone: near the side of
+     * the 4:3 picture are lead triangles, brackets and a big ship's
+     * subsystem pointers too, and they came apart. */
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f &&
-        (jsf_settings_get()->hud_edges || (b[1] > (float)rth / 4.0f && b[3] < 3.0f * (float)rth / 4.0f))) {
-        if (b[0] <= margin)
-            return -1.0f;
-        if (b[2] >= (float)rtw - margin)
-            return 1.0f;
+        jsf_widescreen_arrow_at(0.5f * (b[0] + b[2]), 0.5f * (b[1] + b[3]), rtw, rth)) {
+        /* the game placed it on the 4:3 border in the wide picture's x,
+         * squeezed (widescreen.c): its middle goes where that x is on the
+         * wide screen, along the top and bottom too */
+        return (b[0] + b[2]) / (float)rtw - 1.0f;
     }
     /* HUD Edges: a piece centered in the top or bottom part of the screen
      * (out of the middle sixth, where the crosshair and the brackets are)

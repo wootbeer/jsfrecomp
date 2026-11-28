@@ -65,7 +65,46 @@ float jsf_widescreen_k(void)
 }
 
 bool jsf_widescreen_needs_restart(void) { return false; }
-void jsf_widescreen_frame(void) {}
+/* The directions (from the middle, the 4:3 picture's pixels, x squeezed as
+ * the wide picture is) of the targets given an off-screen arrow, this frame
+ * and the last (sub_00121A12 below). */
+#define MAX_ARROWS 32
+static float arrows[2][MAX_ARROWS][2];
+static int narrows[2], arrow_fill;
+
+void jsf_widescreen_frame(void)
+{
+    arrow_fill ^= 1;
+    narrows[arrow_fill] = 0;
+}
+
+static void arrow_add(float dx, float dy)
+{
+    if (narrows[arrow_fill] < MAX_ARROWS) {
+        arrows[arrow_fill][narrows[arrow_fill]][0] = dx;
+        arrows[arrow_fill][narrows[arrow_fill]][1] = dy;
+        narrows[arrow_fill]++;
+    }
+}
+
+/* The game puts the arrow on the 4:3 picture's border along the way from
+ * the middle toward the target (atan2 at 0x00122474, then the border by
+ * the corners' angle): a piece within 10 degrees of that way, a third of
+ * the way out or more. */
+bool jsf_widescreen_arrow_at(float x, float y, int w, int h)
+{
+    float vx = x - 0.5f * (float)w, vy = y - 0.5f * (float)h, v = sqrtf(vx * vx + vy * vy);
+
+    if (v < (float)h / 6.0f)
+        return false;
+    for (int f = 0; f < 2; f++)
+        for (int i = 0; i < narrows[f]; i++) {
+            float dx = arrows[f][i][0], dy = arrows[f][i][1], d = sqrtf(dx * dx + dy * dy);
+            if (d > 0.0f && (vx * dx + vy * dy) >= 0.985f * v * d)
+                return true;
+        }
+    return false;
+}
 
 /* The view frustum from a perspective camera (thiscall, the frustum in
  * ecx; the camera, argument 0; `ret 4`; called from 0x0001A5C8). It takes
@@ -115,33 +154,44 @@ void sub_000169BF(void)
  * position (0x000271ED, the 4:3 picture's pixels) plus and minus the
  * bracket's radius, is inside 0..width and 0..height (inline, from
  * 0x00122395), then whether the point is (0x0002726F); if either says no,
- * the bracket's off-screen arrow is drawn, placed from the middle toward
- * that position. Wide, a target out past the 4:3 picture's side is still on
- * the screen, and got an arrow at the 4:3 border as well as its bracket.
+ * or the target is behind the camera, the off-screen arrow is drawn,
+ * placed from the middle toward that position. Wide, a target out past the
+ * 4:3 picture's side is still on the screen, and got an arrow at the 4:3
+ * border as well as its bracket.
  *
- * Just before the tests it calls 0x00121A12 with 0 (thiscall, `ret 4`);
+ * Just before the tests it calls 0x00121A12 with 0 (thiscall, `ret 4`;
+ * with 1 at 0x0012221E for a target behind the camera, then the arrow);
  * here its x there ([ebp+0x38], ebp the caller's: the frame is esp + 0x84
- * at that call) is squeezed toward the middle as the wide picture is, so
+ * at both calls) is squeezed toward the middle as the wide picture is, so
  * the tests and the arrow see where the target is on the wide screen in
  * the 4:3 picture's pixels, as the HUD is drawn. The bracket is drawn
- * already; nothing after the tests reads the x. */
+ * already; nothing after the tests reads the x. The direction of each
+ * target given an arrow is kept for the HUD (jsf_widescreen_arrow_at). */
 extern void sub_00121A12_gen(void);
 void sub_00121A12(void)
 {
     float k = jsf_widescreen_k();
+    uint32_t ret = MEM32(g_esp), arg = MEM32(g_esp + 4);
 
-    if (k < 1.0f && MEM32(g_esp) == 0x00122395u && MEM32(g_esp + 4) == 0u) {
-        uint32_t ebp = g_esp + 0x84u, cam = g_edi;
-        uint32_t ret = MEM32(ebp + 0x74u);      /* 0x0012204E's own return */
-        int w = (int)MEM32(cam + 8);
-        float x = MEMF(ebp + 0x38u);
-        if (ret >= 0x00010000u && ret < 0x00210000u && w >= 320 && w <= 4096 && isfinite(x) &&
-            fabsf(x) < 1.0e6f) {
+    if (k < 1.0f && ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))) {
+        uint32_t ebp = g_esp + 0x84u, cam = g_edi, mk = MEM32(g_ecx + 0x84u);
+        uint32_t back = MEM32(ebp + 0x74u);     /* 0x0012204E's own return */
+        int w = (int)MEM32(cam + 8), h = (int)MEM32(cam + 12);
+        float x = MEMF(ebp + 0x38u), y = MEMF(ebp + 0x3cu);
+        if (back >= 0x00010000u && back < 0x00210000u && w >= 320 && w <= 4096 && h >= 240 && h <= 4096 &&
+            isfinite(x) && isfinite(y) && fabsf(x) < 1.0e6f && fabsf(y) < 1.0e6f) {
             static int logged;
-            MEMF(ebp + 0x38u) = 0.5f * (float)w + (x - 0.5f * (float)w) * k;
+            float xs = 0.5f * (float)w + (x - 0.5f * (float)w) * k;
+            /* the bracket's radius, as the test takes it (0x0012239B) */
+            float r = mk ? MEMF(mk + 0x28u) * MEMF(0x0028CBD8u) : 0.0f;
+            MEMF(ebp + 0x38u) = xs;
+            if (!isfinite(r))
+                r = 0.0f;
+            if (arg == 1u || xs - r < 0.0f || xs + r > (float)w || y - r < 0.0f || y + r > (float)h)
+                arrow_add(xs - 0.5f * (float)w, y - 0.5f * (float)h);
             if (logged++ < 3)
-                SDL_Log("widescreen: target marker test, x %.1f -> %.1f (y %.1f, screen %d x %d, from %08x)", x,
-                        MEMF(ebp + 0x38u), MEMF(ebp + 0x3cu), w, (int)MEM32(cam + 12), ret);
+                SDL_Log("widescreen: target marker test%s, x %.1f -> %.1f (y %.1f, radius %.1f, screen %d x %d, "
+                        "from %08x)", arg ? " (behind)" : "", x, xs, y, r, w, h, back);
         }
     }
     sub_00121A12_gen();

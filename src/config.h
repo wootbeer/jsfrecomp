@@ -90,6 +90,10 @@ float jsf_widescreen_k(void);
 void jsf_widescreen_set_menu(bool on);
 /* View frustums the game built since the last call (Swap): 0, no 3D view. */
 unsigned jsf_widescreen_take_frustums(void);
+/* Whether a HUD piece centered at (x, y), the 4:3 picture's pixels (w x h),
+ * lies on the way from the middle toward a target the game draws an
+ * off-screen arrow for (this frame or the last). */
+bool jsf_widescreen_arrow_at(float x, float y, int w, int h);
 /* The aspect setting asks for 4:3 in a widescreen game or the other way:
  * that takes a restart (16:9 and 21:9 switch at the next frame). */
 bool jsf_widescreen_needs_restart(void);
