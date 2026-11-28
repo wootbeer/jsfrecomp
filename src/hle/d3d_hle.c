@@ -1449,6 +1449,16 @@ static void view_widen(float *k, float *a)
 
     *k = jsf_widescreen_k();
     *a = 0.0f;
+    /* A depth-only pass (a color target with no memory, NO_COLOR_DATA in
+     * the renderer): the shadow map, drawn from the sun. Not a view of the
+     * screen: narrowed, it no longer matched where the game looks it up,
+     * and the buildings' shadows came and went as the camera moved (fine
+     * at 4:3). Color targets are narrowed: a cutscene's scene is drawn to
+     * a texture, then over the screen. */
+    if (!cur_rt.data && cur_rt.format_word) {
+        *k = 1.0f;
+        return;
+    }
     if (*k == 1.0f || hud_viewport(vp)) {
         *k = 1.0f;
         return;
