@@ -1378,12 +1378,29 @@ static float hud_anchor(const float b[4], int rtw, int rth);
 static void target_size(int *w, int *h);
 static void mat_mul(const float *a, const float *b, float *out);
 
+/* A depth-only pass: a color target with no memory but a format
+ * (NO_COLOR_DATA in the renderer), the shadow map, drawn from the sun
+ * through an orthographic projection. The back buffer is all 0. */
+static bool depth_only_pass(void)
+{
+    return !cur_rt.data && cur_rt.format_word;
+}
+
+/* Drawing on the screen (the back buffer), not into a texture. */
+static bool on_screen(void)
+{
+    return !cur_rt.data && !cur_rt.format_word;
+}
+
 /* A fixed-function draw through an orthographic projection (no w from z)
- * onto the screen: the HUD's way. */
+ * onto the screen: the HUD's way. Not the shadow map's (depth_only_pass):
+ * taken for the HUD, the buildings drawn into it were squeezed or put
+ * against a side by where they were on the screen, and their shadows
+ * flickered in widescreen. */
 static bool hud_ortho(void)
 {
     const float *m = st.mat[TS_PROJECTION];
-    return !cur_rt.data && m[11] == 0.0f && m[15] != 0.0f && !(st.vshader & 1);
+    return on_screen() && m[11] == 0.0f && m[15] != 0.0f && !(st.vshader & 1);
 }
 
 
@@ -1399,7 +1416,7 @@ static bool hud_viewport(float vp[4])
     int rtw, rth;
     float b[4], k, at;
 
-    if (!jsf_widescreen_active() || !st.have_viewport || cur_rt.data)
+    if (!jsf_widescreen_active() || !st.have_viewport || !on_screen())
         return false;
     target_size(&rtw, &rth);
     if ((float)st.vp_w >= 0.9f * (float)rtw && (float)st.vp_h >= 0.9f * (float)rth)
@@ -1455,7 +1472,7 @@ static void view_widen(float *k, float *a)
      * and the buildings' shadows came and went as the camera moved (fine
      * at 4:3). Color targets are narrowed: a cutscene's scene is drawn to
      * a texture, then over the screen. */
-    if (!cur_rt.data && cur_rt.format_word) {
+    if (depth_only_pass()) {
         *k = 1.0f;
         return;
     }
@@ -1485,7 +1502,7 @@ static const float *projection(void)
     float k, a;
 
     view_widen(&k, &a);
-    if (k != 1.0f && nhud_boxes && !cur_rt.data && st.mat[TS_PROJECTION][11] != 0.0f) {
+    if (k != 1.0f && nhud_boxes && on_screen() && st.mat[TS_PROJECTION][11] != 0.0f) {
         float px[2];
         if (origin_pixel(px))
             for (int i = nhud_boxes - 1; i >= 0; i--)
@@ -2760,8 +2777,9 @@ static bool screen_box(uint32_t base, uint32_t stride, uint32_t first, uint32_t 
 
 static bool hud_sprite(uint32_t base, uint32_t stride, uint32_t first, uint32_t count, float box[4])
 {
-    /* nothing at 4:3, nor on a menu screen shown at 4:3: drawn as the game makes it */
-    if (!jsf_widescreen_active())
+    /* nothing at 4:3, nor on a menu screen shown at 4:3: drawn as the game
+     * makes it; nor into the shadow map */
+    if (!jsf_widescreen_active() || depth_only_pass())
         return false;
     return screen_box(base, stride, first, count, box);
 }
@@ -3140,12 +3158,12 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
     state_init();
     /* A 3D scene draws with the depth test on; the Flash menus' pieces
      * (perspective or not) with it off, and so do not count. */
-    if (!cur_rt.data && RS(RS_ZENABLE) &&
+    if (on_screen() && RS(RS_ZENABLE) &&
         ((st.vshader & 1) || ((st.vshader & 0x00E) != 0x004 && st.mat[TS_PROJECTION][11] != 0.0f)))
         scene_draws++;
     /* screen-space pieces: pretransformed or orthographic, depth test or
      * not (the briefing draws its with it on) */
-    if (!cur_rt.data && !(st.vshader & 1) &&
+    if (on_screen() && !(st.vshader & 1) &&
         ((st.vshader & 0x00E) == 0x004 || st.mat[TS_PROJECTION][11] == 0.0f)) {
         float b[4];
         fvf_layout lo;
@@ -3188,7 +3206,7 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
     if (cutscene_bars(base, stride, first, count))
         return;
     hud_squeeze(base, stride, first, count, &hud_k, &hud_at);
-    if (type != 1 && !cur_rt.data && screen_box(base, stride, first, count, rec.b)) {
+    if (type != 1 && on_screen() && screen_box(base, stride, first, count, rec.b)) {
         int rtw, rth;
         target_size(&rtw, &rth);
         flat2d = true;
