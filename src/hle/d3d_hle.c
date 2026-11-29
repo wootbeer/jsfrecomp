@@ -2851,6 +2851,12 @@ static bool in_big_piece(const float b[4], float a)
     return false;
 }
 
+/* Whether a piece's middle is inside a big piece put against either side. */
+static bool in_a_panel(const float b[4])
+{
+    return in_big_piece(b, -1.0f) || in_big_piece(b, 1.0f);
+}
+
 static float side_piece(const float b[4], float a)
 {
     float w = b[2] - b[0], h = b[3] - b[1];
@@ -2882,8 +2888,15 @@ static float hud_anchor(const float b[4], int rtw, int rth)
      * (jsf_widescreen_arrow_at). Not by its place alone: near the side of
      * the 4:3 picture are lead triangles, brackets and a big ship's
      * subsystem pointers too, and they came apart. */
-    if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f &&
-        jsf_widescreen_arrow_at(0.5f * (b[0] + b[2]), 0.5f * (b[1] + b[3]), rtw, rth)) {
+    /* Only near the 4:3 picture's border, where the game puts the arrows,
+     * and not a corner panel's own piece: the red ship's ring pieces lay
+     * on the way to a target off the screen at the lower left, were taken
+     * for its arrow, and left their panel. */
+    float cx = 0.5f * (b[0] + b[2]), cy0 = 0.5f * (b[1] + b[3]);
+    bool near_border = cx < 0.15f * (float)rtw || cx > 0.85f * (float)rtw || cy0 < 0.15f * (float)rth ||
+                       cy0 > 0.85f * (float)rth;
+    if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && near_border && !in_a_panel(b) &&
+        jsf_widescreen_arrow_at(cx, cy0, rtw, rth)) {
         /* the game placed it on the 4:3 border in the wide picture's x,
          * squeezed (widescreen.c): its middle goes where that x is on the
          * wide screen, along the top and bottom too */
