@@ -55,16 +55,14 @@ only. Facts: `docs/jsf-facts.md`.
    with HUD Edges; target markers and brackets keep together, off-screen
    arrows only for targets off the wide screen. Check new levels for HUD
    pieces that come apart (an F12 capture shows the draws).
-2. A green pixel or two near the bottom right of the main menu and level
-   select (owner's report; a full-resolution capture needed).
-3. The attract demo's cameras and ships look wrong (replay divergence?).
-4. A red square for a frame or two when the profile dialog first opens.
-5. The credits take a while to leave after the button press.
-6. More levels: `[ICALL] Failed` lines into the seeds.
-7. Camera-space reflection texture coordinates (TCI 0x30000) are not
+2. The attract demo's cameras and ships look wrong (replay divergence?).
+3. A red square for a frame or two when the profile dialog first opens.
+4. The credits take a while to leave after the button press.
+5. More levels: `[ICALL] Failed` lines into the seeds.
+6. Camera-space reflection texture coordinates (TCI 0x30000) are not
    generated: shiny things lack their reflections.
-8. Bink: lines like scanlines through the logo movies (owner's report).
-9. The app icon (`tools/make_icon.py`) is still Mad Dash's design.
+7. Bink: lines like scanlines through the logo movies (owner's report).
+8. The app icon (`tools/make_icon.py`) is still Mad Dash's design.
 
 ## Testing
 

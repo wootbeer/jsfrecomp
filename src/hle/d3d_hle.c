@@ -3228,6 +3228,23 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
             nhud_boxes++;
         }
     }
+    /* Screen-space triangles (pretransformed) that cover none of the
+     * game's pixels: the hardware fills a pixel whose center -- at whole
+     * coordinates, as Direct3D 8 places them -- is inside, and nothing
+     * else. The menus' Flash shapes leave slivers a fifth of a pixel tall
+     * (a green one at 467-470, 404.4-404.6 on the main menu): never seen on
+     * the console, they showed at a higher render scale. Not lines: a line
+     * between two rows is drawn. */
+    if (type >= 5 && type <= 10 && !(st.vshader & 1) && (st.vshader & 0x00E) == 0x004 && count <= 64) {
+        float b[4];
+        if (screen_box(base, stride, first, count, b) && (ceilf(b[1]) >= b[3] || ceilf(b[0]) >= b[2])) {
+            static int logged;
+            if (logged++ < 4)
+                SDL_Log("d3d: screen-space triangles covering no pixel left out (%.2f,%.2f - %.2f,%.2f)", b[0], b[1],
+                        b[2], b[3]);
+            return;
+        }
+    }
     if (cutscene_bars(base, stride, first, count))
         return;
     hud_squeeze(base, stride, first, count, &hud_k, &hud_at);
