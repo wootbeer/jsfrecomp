@@ -163,14 +163,15 @@ static char *gen(const uint32_t *code, uint32_t count, bool compute)
                 put(&b, "vec4(1.0)");
             put(&b, ";\n");
         }
-        put(&b, "        vec4 M = vec4(0.0), I = vec4(0.0);\n");
+        /* M precise: the dot products unfused, as run() (vsh.vert: invariant gl_Position) */
+        put(&b, "        precise vec4 M = vec4(0.0);\n        vec4 I = vec4(0.0);\n");
         switch (mac) {
         case 1: put(&b, "        M = A;\n"); break;
         case 2: put(&b, "        M = mulz(A, B);\n"); break;
         case 3: put(&b, "        M = A + C;\n"); break;
         case 4: put(&b, "        M = mulz(A, B) + C;\n"); break;
         case 5: case 6: case 7:
-            put(&b, "        float d = mulz1(A.x, B.x) + mulz1(A.y, B.y);\n");
+            put(&b, "        precise float d = mulz1(A.x, B.x) + mulz1(A.y, B.y);\n");
             put(&b, "        d = d + mulz1(A.z, B.z);\n");
             if (mac == 7)
                 put(&b, "        d = d + mulz1(A.w, B.w);\n");

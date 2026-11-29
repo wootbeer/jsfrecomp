@@ -87,6 +87,15 @@ layout(set = UBO_SET, binding = 0, std140) uniform Draw {
 };
 
 #ifndef JSF_VSH_COMPUTE
+// The same position from every pipeline: a face drawn in two passes, by two
+// programs (each its own shader, vsh_spec.c) or the two runs of one, must
+// land on the same depth. Compiled apart, the driver fused the dot
+// products' multiplies and adds in one and not the other, and the passes
+// fought over the face -- the buildings' fronts flickered on the GPU and
+// not on the CPU (Jedi Starfighter, AMD on Vulkan). With the dot products'
+// sums precise (no fusing, run() and run_spec alike), every run rounds as
+// vsh.c does.
+invariant gl_Position;
 layout(location = 0) out vec4 v_diffuse;
 layout(location = 1) out vec4 v_specular;
 layout(location = 2) out vec4 v_tc0;
@@ -248,7 +257,8 @@ void run(int base, int count)
         uvec4 h = prog[base + pc * 2], s = prog[base + pc * 2 + 1];
         uint mac = h.x & 15u, ilu = (h.x >> 4) & 7u, use = (h.x >> 8) & 7u;
         int cidx = int((h.x >> 16) & 0xFFu);
-        vec4 A = vec4(1.0), B = vec4(1.0), C = vec4(1.0), M = vec4(0.0), I = vec4(0.0);
+        vec4 A = vec4(1.0), B = vec4(1.0), C = vec4(1.0), I = vec4(0.0);
+        precise vec4 M = vec4(0.0);     // unfused, as vsh.c (invariant gl_Position)
 
         if (((h.x >> 12) & 1u) != 0u)
             cidx = clamp(cidx + a0, 0, 191);
@@ -261,7 +271,7 @@ void run(int base, int count)
         else if (mac == 3u) M = A + C;                          // ADD
         else if (mac == 4u) M = mulz(A, B) + C;                 // MAD
         else if (mac == 5u || mac == 6u || mac == 7u) {         // DP3, DPH, DP4
-            float d = mulz1(A.x, B.x) + mulz1(A.y, B.y);
+            precise float d = mulz1(A.x, B.x) + mulz1(A.y, B.y);
             d = d + mulz1(A.z, B.z);
             if (mac == 7u) d = d + mulz1(A.w, B.w);
             else if (mac == 6u) d = d + B.w;

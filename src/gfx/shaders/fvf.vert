@@ -1,4 +1,6 @@
 #version 450
+// The same position from every pipeline (vsh.vert: invariant gl_Position).
+invariant gl_Position;
 // Direct3D fixed-function vertices on the GPU: what fetch_fvf and
 // light_vertex in src/hle/d3d_hle.c do per vertex (they stay the
 // reference), from the game's raw FVF stream bytes. Per draw, the CPU

@@ -1,4 +1,6 @@
 #version 450
+// The same position from every pipeline (vsh.vert: invariant gl_Position).
+invariant gl_Position;
 // Fixed-function vertex stage. Positions arrive already in clip space
 // (transformed on the CPU from the game's matrices or screen coordinates);
 // colors arrive as D3DCOLOR bytes (B, G, R, A in memory).
