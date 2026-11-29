@@ -446,8 +446,6 @@ void sub_0022ADF0(void)
 
     jsf_guest_tib_watch();
     nhud_boxes = 0;
-    big_fill ^= 1;
-    nbig_pieces[big_fill] = 0;
     scene_draws_last = scene_draws;
     scene_draws = 0;
     flat_draws_last = flat_draws;
@@ -517,6 +515,9 @@ void sub_0022ADF0(void)
         nplay_pieces[play_fill] = 0;
         jsf_widescreen_set_menu(state == 2);
         overlay_screen = state == 1;
+        /* the next frame's big pieces (after keep_groups_whole read this one's) */
+        big_fill ^= 1;
+        nbig_pieces[big_fill] = 0;
         was = state == 2;
     }
     if (swap_interval > 0) {
@@ -2827,10 +2828,10 @@ static bool hud_sprite(uint32_t base, uint32_t stride, uint32_t first, uint32_t 
  * is squeezed toward: -1 the left edge, 1 the right, 0 the middle. With
  * HUD Edges, a piece in the top or bottom third and in a side third goes
  * to that side, unless a menu is up; so does a marker against a side. */
-/* The big HUD pieces put against a side, this frame and the last (the
- * lock-on brackets are drawn before the panels; 90 by 90 or more): a small piece goes to a
- * side with the side-thirds rule only inside one of them, as the corner
- * panels' lights and digits are. A target bracket (four corners of 15x16,
+/* The big HUD pieces (90 by 90 or more) put against a side this frame,
+ * so far (in_big_piece): a small piece goes to a side with the
+ * side-thirds rule only inside one of them, as the corner panels' lights
+ * and digits are; target markers, drawn before every panel, never. A target bracket (four corners of 15x16,
  * each its own draw) straddling the line between the middle and the
  * bottom part split in two: its lower corners went to the side. */
 
@@ -2841,13 +2842,16 @@ static bool in_big_piece(const float b[4], float a)
 {
     float cx = 0.5f * (b[0] + b[2]), cy = 0.5f * (b[1] + b[3]);
 
-    for (int f = 0; f < 2; f++)
-        for (int i = 0; i < nbig_pieces[f]; i++) {
-            const float *p = big_pieces[f][i].b;
-            if (big_pieces[f][i].anchor == a && cx >= p[0] - 8.0f && cx <= p[2] + 8.0f &&
-                cy >= p[1] - 8.0f && cy <= p[3] + 8.0f)
-                return true;
-        }
+    /* This frame's, drawn before it: a panel's lights and meters come
+     * after the panel, the target markers before every panel. With last
+     * frame's too, a reticle near the tutorial's controller picture (big,
+     * top right) took it for a panel and its top half went to the side. */
+    for (int i = 0; i < nbig_pieces[big_fill]; i++) {
+        const float *p = big_pieces[big_fill][i].b;
+        if (big_pieces[big_fill][i].anchor == a && cx >= p[0] - 8.0f && cx <= p[2] + 8.0f &&
+            cy >= p[1] - 8.0f && cy <= p[3] + 8.0f)
+            return true;
+    }
     return false;
 }
 
