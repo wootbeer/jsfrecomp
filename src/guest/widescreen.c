@@ -93,7 +93,7 @@ bool jsf_widescreen_marker_at(float x, float y)
 {
     for (int f = 0; f < 2; f++)
         for (int i = 0; i < nmarked[f]; i++) {
-            float dx = x - marked[f][i][0], dy = y - marked[f][i][1], r = 2.0f * marked[f][i][2] + 24.0f;
+            float dx = x - marked[f][i][0], dy = y - marked[f][i][1], r = 1.5f * marked[f][i][2] + 24.0f;
             if (dx * dx + dy * dy <= r * r)
                 return true;
         }
@@ -212,7 +212,7 @@ void sub_00121A12(void)
             if (arg == 0u && nmarked[arrow_fill] < MAX_MARKED) {   /* in front: its marker drawn at x, y */
                 marked[arrow_fill][nmarked[arrow_fill]][0] = x;
                 marked[arrow_fill][nmarked[arrow_fill]][1] = y;
-                marked[arrow_fill][nmarked[arrow_fill]][2] = r < 200.0f ? r : 200.0f;
+                marked[arrow_fill][nmarked[arrow_fill]][2] = r < 120.0f ? r : 120.0f;
                 nmarked[arrow_fill]++;
             }
             if (arg == 1u || xs - r < 0.0f || xs + r > (float)w || y - r < 0.0f || y + r > (float)h)

@@ -102,6 +102,13 @@ static int nhud_boxes;
 #define MAX_PLAY_PIECES 128
 static struct { float b[4], anchor; } play_pieces[2][MAX_PLAY_PIECES];
 static int nplay_pieces[2], play_fill;
+/* The small pieces that were a panel's (side_piece), this frame and the
+ * last: a panel's lights and meters are where they were, a marker's
+ * pieces move with their target. A target over a panel does not take
+ * them for its marker's (jsf_widescreen_marker_at). */
+#define MAX_PANEL_PARTS 256
+static struct { float b[4], anchor; } panel_parts[2][MAX_PANEL_PARTS];
+static int npanel_parts[2];
 /* the big HUD pieces against a side (side_piece) */
 #define MAX_BIG_PIECES 16
 static struct { float b[4], anchor; } big_pieces[2][MAX_BIG_PIECES];
@@ -518,6 +525,7 @@ void sub_0022ADF0(void)
         /* the next frame's big pieces (after keep_groups_whole read this one's) */
         big_fill ^= 1;
         nbig_pieces[big_fill] = 0;
+        npanel_parts[big_fill] = 0;
         was = state == 2;
     }
     if (swap_interval > 0) {
@@ -2879,7 +2887,36 @@ static float side_piece(const float b[4], float a)
         }
         return a;
     }
-    return in_big_piece(b, a) ? a : 0.0f;
+    if (!in_big_piece(b, a))
+        return 0.0f;
+    {   /* remembered as a panel's (panel_part) */
+        int f = big_fill, i;
+        for (i = 0; i < npanel_parts[f]; i++)
+            if (!memcmp(panel_parts[f][i].b, b, sizeof panel_parts[f][i].b))
+                break;
+        if (i == npanel_parts[f] && i < MAX_PANEL_PARTS) {
+            memcpy(panel_parts[f][i].b, b, sizeof panel_parts[f][i].b);
+            panel_parts[f][i].anchor = a;
+            npanel_parts[f]++;
+        }
+    }
+    return a;
+}
+
+/* A piece a panel had last frame or this one, where it was (within a
+ * pixel); its side in *a. */
+static bool panel_part(const float b[4], float *a)
+{
+    for (int f = 0; f < 2; f++)
+        for (int i = 0; i < npanel_parts[f]; i++) {
+            const float *p = panel_parts[f][i].b;
+            if (SDL_fabsf(p[0] - b[0]) <= 1.0f && SDL_fabsf(p[1] - b[1]) <= 1.0f &&
+                SDL_fabsf(p[2] - b[2]) <= 1.0f && SDL_fabsf(p[3] - b[3]) <= 1.0f) {
+                *a = panel_parts[f][i].anchor;
+                return true;
+            }
+        }
+    return false;
 }
 
 static float hud_anchor(const float b[4], int rtw, int rth)
@@ -2902,8 +2939,17 @@ static float hud_anchor(const float b[4], int rtw, int rth)
     /* Close around a target the game marks: part of its marker, in the
      * middle with the 3D it marks, whatever panel it is over. */
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && b[3] - b[1] < (float)rth / 5.0f &&
-        jsf_widescreen_marker_at(cx, cy0))
+        jsf_widescreen_marker_at(cx, cy0)) {
+        /* unless a panel had it there: a target over a panel (a wingman
+         * close in front, its bracket over the left one) took the panel's
+         * ring and lights, and they left it for the middle */
+        float pa;
+        if (jsf_settings_get()->hud_edges && panel_part(b, &pa)) {
+            side_piece(b, pa);          /* kept as the panel's, this frame too */
+            return pa;
+        }
         return 0.0f;
+    }
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && near_border && !in_a_panel(b) &&
         jsf_widescreen_arrow_at(cx, cy0, rtw, rth)) {
         /* the game placed it on the 4:3 border in the wide picture's x,
