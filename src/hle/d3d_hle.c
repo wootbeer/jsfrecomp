@@ -1742,6 +1742,23 @@ static void fill_draw_state(jsf_draw *d, bool pretransformed)
      * depth surface's unit (Orta's shadow map, LIN_D16) is 256 of ours, and
      * left unscaled the shadow pass's offset was too small to keep a lit
      * surface from shadowing itself. */
+    if (depth_only_pass()) {
+        /* The shadow pass's depth settings, each time they change (at most
+         * 12 lines): what keeps a lit face from shadowing itself */
+        static uint32_t last[7];
+        static int logged;
+        uint32_t now[7] = { RS(RS_SOLIDOFFSETENABLE), RS(RS_POLYGONOFFSETZOFFSET), RS(RS_POLYGONOFFSETZSLOPESCALE),
+                            RS(130), RS(RS_CULLMODE), RS(RS_ZFUNC), cur_zformat };
+        if (memcmp(now, last, sizeof now) != 0 && logged < 12) {
+            float o, sl;
+            memcpy(&o, &now[1], 4);
+            memcpy(&sl, &now[2], 4);
+            memcpy(last, now, sizeof now);
+            logged++;
+            SDL_Log("d3d: shadow pass: solid offset %u (offset %g, slope %g), ZBias %u, cull %x, zfunc %x, "
+                    "depth format 0x%02x", now[0], o, sl, now[3], now[4], now[5], now[6]);
+        }
+    }
     if (RS(RS_SOLIDOFFSETENABLE)) {
         uint32_t o = RS(RS_POLYGONOFFSETZOFFSET), sl = RS(RS_POLYGONOFFSETZSLOPESCALE);
         memcpy(&d->ps.depth_bias, &o, 4);

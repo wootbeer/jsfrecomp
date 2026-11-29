@@ -20,9 +20,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+uint64_t jsf_gfx_frame_count(void);
+
+/* Frames left to trace (-1: not read yet); tracing from the first frame
+ * with casters. Each line starts with the frame's number. */
+static long left = -1;
+static bool started;
+
 void sub_00025F85_enter(void)
 {
-    static long left = -1;
     uint32_t mgr = g_ecx, first, last, n;
     char line[1024];
     int len;
@@ -39,9 +45,11 @@ void sub_00025F85_enter(void)
     last = MEM32(mgr + 0x6E0);
     if (first == last || last < first || last - first > 4 * 64)
         return;
+    started = true;
     left--;
     n = (last - first) / 4;
-    len = snprintf(line, sizeof line, "shadow trace: %u casters:", n);
+    len = snprintf(line, sizeof line, "shadow trace %llu: pass, %u casters:",
+                   (unsigned long long)jsf_gfx_frame_count(), n);
     for (uint32_t i = 0; i < n && i < 8 && len < (int)sizeof line - 96; i++) {
         uint32_t r = MEM32(first + 4 * i);
         if (!r)
@@ -51,4 +59,30 @@ void sub_00025F85_enter(void)
                         MEMF(r + 0x14), MEM8(r + 0x24));
     }
     SDL_Log("%s", line);
+}
+
+/* Adding an object to the list (0x00024087, thiscall on the manager, the
+ * object first; `ret 0x14`) and removing one (0x000232CC, `ret 4`). */
+void sub_00024087_enter(void)
+{
+    if (started && left > 0)
+        SDL_Log("shadow trace %llu: add %08x", (unsigned long long)jsf_gfx_frame_count(), MEM32(g_esp + 4));
+}
+
+void sub_000232CC_enter(void)
+{
+    if (started && left > 0)
+        SDL_Log("shadow trace %llu: remove %08x", (unsigned long long)jsf_gfx_frame_count(), MEM32(g_esp + 4));
+}
+
+/* Drawing an object with its shadow (0x000259AD, thiscall on the manager):
+ * the record it compares by ([[this+0xB4]+0x10], 0x00025CD7) and its
+ * drawn flag at that moment (+0x24). */
+void sub_000259AD_enter(void)
+{
+    uint32_t a = g_ecx ? MEM32(g_ecx + 0xB4) : 0, r = a ? MEM32(a + 0x10) : 0;
+
+    if (started && left > 0 && r)
+        SDL_Log("shadow trace %llu: draw %08x, record of %08x, drawn %u", (unsigned long long)jsf_gfx_frame_count(),
+                MEM32(g_esp + 4), MEM32(r + 0x28), MEM8(r + 0x24));
 }
