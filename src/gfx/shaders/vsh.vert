@@ -365,6 +365,17 @@ void main()
         run(info.x, info.y);
 #endif
         gl_Position = to_clip(R[12], mix(prev_vp_scale, vp_scale, blend_t.x), mix(prev_vp_offset, vp_offset, blend_t.x));
+        // The rest as this frame has it, as for the CPU's vertices (ff.vert:
+        // the position alone blends). A face the game draws in several
+        // passes over one mesh is paired, between frames, with any of them:
+        // its lighting, colors and texture coordinates blended with another
+        // pass's, the buildings' fronts flickered on the in-between frames.
+        mode = 2;
+#ifdef JSF_VSH_SPEC
+        run_spec();
+#else
+        run(info.x, info.y);
+#endif
     } else if (blending) {
         // Each frame's run as drawn -- the earlier frame's program (another
         // one across a switch) on its constants and streams, then this
@@ -379,8 +390,6 @@ void main()
         else run(info.x, info.y);
 #endif
         vec4 pc = to_clip(R[12], prev_vp_scale, prev_vp_offset);
-        vec4 po[16];
-        for (int i = 0; i < 16; i++) po[i] = O[i];
         mode = 2;
 #ifdef JSF_VSH_SPEC
         run_spec();
@@ -392,7 +401,7 @@ void main()
         // newest frame has it: blended, it went through w 0 and its triangles
         // covered the screen.
         gl_Position = (pc.w > 0.0) == (nc.w > 0.0) ? mix(pc, nc, blend_t.x) : nc;
-        for (int i = 0; i < 16; i++) O[i] = mix(po[i], O[i], blend_t.x);
+        // The rest as this frame has it (above: the position alone blends).
     } else {
 #ifdef JSF_VSH_SPEC
         run_spec();

@@ -44,16 +44,11 @@ void main()
         // A vertex on the two sides of the eye in the two frames stays as
         // the newest frame has it: blended, it went through w 0 and its
         // triangles covered the screen.
+        // The position alone blends; the rest as this frame has it, as for
+        // the CPU's vertices (ff.vert). A face drawn in several passes over
+        // one mesh is paired with any of them between frames: blended, its
+        // lighting took another pass's (the buildings' fronts flickered).
         pos = (p.pos.w > 0.0) == (pos.w > 0.0) ? mix(p.pos, pos, b) : pos;
-        tc0 = mix(p.tc[0], tc0, b);
-        tc1 = mix(p.tc[1], tc1, b);
-        tc2 = mix(p.tc[2], tc2, b);
-        tc3 = mix(p.tc[3], tc3, b);
-        // To 8 bits again, as the CPU packs them.
-        d0 = floor(mix(unpackUnorm4x8(p.d0), d0, b) * 255.0 + 0.5) / 255.0;
-        d1 = floor(mix(unpackUnorm4x8(p.d1), d1, b) * 255.0 + 0.5) / 255.0;
-        fog = mix(p.fog, fog, b);
-        psize = mix(p.psize, psize, b);
     }
     if (t.y != 0.0) {
         // A point's square, as draw_points (d3d_hle.c) makes it: oPts
