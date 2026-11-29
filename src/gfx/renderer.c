@@ -81,6 +81,13 @@ static int sc(int v)
  * with everything else. Read by choose_quality. */
 static bool shadow_native;
 
+/* How many of our pixels a shadow map has to one of the game's, each way:
+ * 1 with Shadows Low, else the render scale. */
+float jsf_gfx_shadow_scale(void)
+{
+    return shadow_native ? 1.0f : rscale;
+}
+
 /* A target's size in our pixels. */
 static uint32_t target_px(uint32_t v, bool depth_only)
 {

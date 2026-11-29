@@ -153,6 +153,9 @@ void jsf_gfx_draw(const jsf_draw *d, const jsf_vertex *v, uint32_t nv,
  * of the game's vertex data), so frame interpolation can find the same
  * draw in the next frame. */
 void jsf_gfx_set_draw_source(const void *src);
+/* How many of our pixels a shadow map (depth-only target) has to one of the
+ * game's, each way. */
+float jsf_gfx_shadow_scale(void);
 /* The vertices recorded so far this frame: how many, and n of them from
  * first (NULL if out of range), to change before the frame is presented. */
 uint32_t jsf_gfx_vertex_mark(void);

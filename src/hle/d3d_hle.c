@@ -1765,6 +1765,14 @@ static void fill_draw_state(jsf_draw *d, bool pretransformed)
         memcpy(&d->ps.depth_slope, &sl, 4);
         if (cur_zformat == 0x2C || cur_zformat == 0x2D || cur_zformat == 0x30 || cur_zformat == 0x31)
             d->ps.depth_bias *= 256.0f;
+        /* The slope part is in pixels of the target: a shadow map drawn at
+         * the render scale has that many more of them each way, and the
+         * same slope over a pixel a scale's part as deep. Unscaled, the
+         * bias was a quarter of the game's at 4x, and the buildings' faces
+         * toward the sun shadowed themselves in a pattern that moved with
+         * the camera (Jedi Starfighter: offset 2, slope 3, D16). */
+        if (depth_only_pass())
+            d->ps.depth_slope *= jsf_gfx_shadow_scale();
     }
 
     for (int s = 0; s < 4; s++) {
