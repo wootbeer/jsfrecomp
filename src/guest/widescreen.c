@@ -72,10 +72,32 @@ bool jsf_widescreen_needs_restart(void) { return false; }
 static float arrows[2][MAX_ARROWS][2];
 static int narrows[2], arrow_fill;
 
+/* The targets the game marks on the screen, where and how big (their
+ * brackets' radius), this frame and the last, in the 4:3 picture's pixels
+ * as the game draws their markers. */
+#define MAX_MARKED 32
+static float marked[2][MAX_MARKED][3];
+static int nmarked[2];
+
 void jsf_widescreen_frame(void)
 {
     arrow_fill ^= 1;
     narrows[arrow_fill] = 0;
+    nmarked[arrow_fill] = 0;
+}
+
+/* Around a target: its bracket, and the arcs and lead triangle beside it
+ * (a target's yellow arc, drawn after the panels, sat on the right
+ * panel's top edge and went to the side with it). */
+bool jsf_widescreen_marker_at(float x, float y)
+{
+    for (int f = 0; f < 2; f++)
+        for (int i = 0; i < nmarked[f]; i++) {
+            float dx = x - marked[f][i][0], dy = y - marked[f][i][1], r = 2.0f * marked[f][i][2] + 24.0f;
+            if (dx * dx + dy * dy <= r * r)
+                return true;
+        }
+    return false;
 }
 
 static void arrow_add(float dx, float dy)
@@ -187,6 +209,12 @@ void sub_00121A12(void)
             MEMF(ebp + 0x38u) = xs;
             if (!isfinite(r))
                 r = 0.0f;
+            if (arg == 0u && nmarked[arrow_fill] < MAX_MARKED) {   /* in front: its marker drawn at x, y */
+                marked[arrow_fill][nmarked[arrow_fill]][0] = x;
+                marked[arrow_fill][nmarked[arrow_fill]][1] = y;
+                marked[arrow_fill][nmarked[arrow_fill]][2] = r < 200.0f ? r : 200.0f;
+                nmarked[arrow_fill]++;
+            }
             if (arg == 1u || xs - r < 0.0f || xs + r > (float)w || y - r < 0.0f || y + r > (float)h)
                 arrow_add(xs - 0.5f * (float)w, y - 0.5f * (float)h);
             if (logged++ < 3)

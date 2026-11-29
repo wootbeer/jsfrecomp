@@ -2899,6 +2899,11 @@ static float hud_anchor(const float b[4], int rtw, int rth)
     float cx = 0.5f * (b[0] + b[2]), cy0 = 0.5f * (b[1] + b[3]);
     bool near_border = cx < 0.15f * (float)rtw || cx > 0.85f * (float)rtw || cy0 < 0.15f * (float)rth ||
                        cy0 > 0.85f * (float)rth;
+    /* Close around a target the game marks: part of its marker, in the
+     * middle with the 3D it marks, whatever panel it is over. */
+    if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && b[3] - b[1] < (float)rth / 5.0f &&
+        jsf_widescreen_marker_at(cx, cy0))
+        return 0.0f;
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && near_border && !in_a_panel(b) &&
         jsf_widescreen_arrow_at(cx, cy0, rtw, rth)) {
         /* the game placed it on the 4:3 border in the wide picture's x,
