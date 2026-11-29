@@ -51,16 +51,20 @@ only. Facts: `docs/jsf-facts.md`.
 
 ## Next
 
-1. Widescreen on the owner's machine: the view wider, the HUD the right
-   shape, full-width 2D (letterbox, fades, movies) stretched. The sun's
-   glow vanished near the sides; the culling frustum (0x000169BF) is now
-   widened: check the glow, and that nothing pops in at the sides.
-2. Frame interpolation (F1 > Advanced) on this game: artifacts?
-3. More levels: `[ICALL] Failed` lines into the seeds.
-4. Camera-space reflection texture coordinates (TCI 0x30000) are not
+1. Widescreen works in play, menus (4:3), the pause screen and briefings,
+   with HUD Edges; target markers and brackets keep together, off-screen
+   arrows only for targets off the wide screen. Check new levels for HUD
+   pieces that come apart (an F12 capture shows the draws).
+2. A green pixel or two near the bottom right of the main menu and level
+   select (owner's report; a full-resolution capture needed).
+3. The attract demo's cameras and ships look wrong (replay divergence?).
+4. A red square for a frame or two when the profile dialog first opens.
+5. The credits take a while to leave after the button press.
+6. More levels: `[ICALL] Failed` lines into the seeds.
+7. Camera-space reflection texture coordinates (TCI 0x30000) are not
    generated: shiny things lack their reflections.
-5. Bink: lines like scanlines through the logo movies (owner's report).
-6. The app icon (`tools/make_icon.py`) is still Mad Dash's design.
+8. Bink: lines like scanlines through the logo movies (owner's report).
+9. The app icon (`tools/make_icon.py`) is still Mad Dash's design.
 
 ## Testing
 

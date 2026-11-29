@@ -275,3 +275,37 @@ code 0x001FEB80 and 0x001FEC60.
   such wrappers had no code (found by their pattern: push 0, push the
   two type descriptors, push 0, push ecx, call 0x00202EBD, right after
   another function's end): seeds.
+
+## Shadows
+
+- The shadow pass (0x00025F85, thiscall on the shadow manager) draws its
+  casters' list (+0x6DC..+0x6E0, records) into a 2048x1024 LIN_D16 map
+  at 0x00408000 (a color surface with no memory: depth only), clearing
+  its depth (Clear flags 1) every frame; the list's first record always,
+  the rest packed into tiles when their +0x24 flag is 0. Records are
+  added at 0x00024087 (+0x28 object, +0x18 radius, +0x20 an int size on
+  the screen; under 32 not added) and sorted by size. A surface is
+  compared with the map (SHADOWFUNC GREATER, 0x00025E58) when its record
+  was drawn (+0x24), else ALWAYS; NEVER after the draw. The pass sets a
+  polygon offset of 2, slope 3.
+- The map is drawn from the sun through an orthographic projection: not
+  the HUD (`on_screen()`), not widened (`depth_only_pass()`).
+- The buildings' fronts flickered with frame interpolation and vertex
+  programs on the GPU: a face drawn in several passes over one mesh is
+  paired between frames with any of them; the GPU blended all of a
+  program's outputs. Only the position blends now, as for the CPU's
+  vertices.
+
+## Target markers
+
+- 0x0012204E (thiscall on the marker, camera in edi) projects the target
+  (0x000271ED), draws the bracket, calls 0x00121A12(0) (or (1) at
+  0x0012221E for a target behind the camera), then tests the target
+  against 0..width/height inline and with 0x0002726F; outside, the
+  off-screen arrow goes from the middle toward it (atan2 at 0x00122474)
+  on the 4:3 border. Widescreen squeezes that x in 0x00121A12's wrapper
+  and records the arrows' directions for the HUD.
+- Brackets are pieces of one texture (yellow: four 15x16 corners; green:
+  eight atlas pieces), with lead triangle and arcs of their own textures
+  around them; grouped by distance at the end of the frame.
+

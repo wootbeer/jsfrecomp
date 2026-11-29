@@ -132,18 +132,6 @@ void sub_000169BF(void)
     float k = jsf_widescreen_k(), fov, aspect;
 
     frustums++;
-    {   /* JSF_WS_FRUSTUM=0: the frustum left 4:3, for testing (the
-         * buildings' shadows came and went in widescreen) */
-        static int off = -1;
-        if (off < 0) {
-            const char *e = SDL_getenv("JSF_WS_FRUSTUM");
-            off = e && e[0] == '0';
-            if (off)
-                SDL_Log("widescreen: the view frustum is left 4:3 (JSF_WS_FRUSTUM=0)");
-        }
-        if (off)
-            k = 1.0f;
-    }
     if (k >= 1.0f || !cam) {
         sub_000169BF_gen();
         return;
