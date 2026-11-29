@@ -284,7 +284,15 @@ typedef struct frame_data {
     Uint32 gvout_size;
     bool vout_done;             /* the pre-pass ran for it (once, however often it is shown) */
     bool on_gpu;
+    /* Game thread: new textures' bytes as they were when drawn
+     * (note_new_textures), read in their place at the Swap. */
+    struct tex_snap { uint32_t data, format_word, size_word, off, bytes; } *snaps;
+    uint32_t nsnaps, cap_snaps;
+    uint8_t *snap_blob;
+    uint32_t snap_len, snap_cap;
 } frame_data;
+
+static void note_new_textures(const jsf_draw *d);
 
 static frame_data pool[6];   /* recording, handed over, being paired, and the two drawn */
 /* F: the frame being recorded (rec_F) -- one for all the game's threads,
@@ -456,6 +464,8 @@ static void reset_frame(frame_data *f)
     f->on_gpu = false;
     f->vout_done = false;
     f->movie = false;
+    f->nsnaps = 0;
+    f->snap_len = 0;
 }
 
 /* The game thread records into pool[0] first. */
@@ -542,6 +552,7 @@ void jsf_gfx_draw(const jsf_draw *d, const jsf_vertex *v, uint32_t nv,
     }
     c = new_command();
     c->draw = *d;
+    note_new_textures(d);
     c->first_index = F->nindices;
     c->index_count = ni;
     c->vbase = F->nverts;
@@ -703,6 +714,7 @@ void jsf_gfx_draw_vsh(const jsf_draw *d, const jsf_gpu_vsh *g, uint32_t nv,
     } else {
         c = new_command();
         c->draw = *d;
+        note_new_textures(d);
     }
     c->vsh = true;
     c->id_nv = nv;
@@ -786,6 +798,7 @@ bool jsf_gfx_draw_fvf(const jsf_draw *d, const jsf_gpu_fvf *g, uint32_t nv,
     } else {
         c = new_command();
         c->draw = *d;
+        note_new_textures(d);
     }
     F->fvf_us = grow(F->fvf_us, &F->cap_fvf_us, F->nfvf_us + 1, sizeof *F->fvf_us);
     /* An unlit draw's lights and material are never read: leave them. */
@@ -2264,6 +2277,74 @@ static uint32_t nchecks, cap_checks;
  * first mip level only, as before they were all uploaded). */
 static bool tex_always, tex_level0;
 
+/* A texture the game has not drawn with in the last few frames is new, and
+ * may be in flux: its bytes are copied when a draw uses it, and the Swap
+ * reads the copy. The textures are read at the Swap, while guest memory
+ * still holds them -- but a dialog's, the first frame it is up, are not:
+ * the game draws it from one place, then moves it and loads the small
+ * lights into that memory in the same frame (on the console the GPU had
+ * read it by then), and the dialog came out with red squares over it. */
+#define SEEN_SLOTS 8192u
+static struct { uint32_t data, format_word, size_word; uint64_t frame; } seen[SEEN_SLOTS];
+
+static void note_new_textures(const jsf_draw *d)
+{
+    for (int s = 0; s < 4; s++) {
+        const jsf_tex_ref *t = &d->tex[s];
+        jsf_xtex_info info, last;
+        uint32_t h, levels, off, bytes, i;
+        bool fresh = true;
+
+        if (!t->data)
+            continue;
+        h = (t->data * 2654435761u ^ t->format_word * 40503u ^ t->size_word) & (SEEN_SLOTS - 1);
+        for (i = 0; i < 16; i++) {
+            uint32_t k = (h + i) & (SEEN_SLOTS - 1);
+            if (seen[k].data == t->data && seen[k].format_word == t->format_word &&
+                seen[k].size_word == t->size_word) {
+                fresh = seen[k].frame + 3 < frames;
+                seen[k].frame = frames;
+                break;
+            }
+            if (!seen[k].data || seen[k].frame + 600 < frames) {
+                seen[k].data = t->data;
+                seen[k].format_word = t->format_word;
+                seen[k].size_word = t->size_word;
+                seen[k].frame = frames;
+                break;
+            }
+        }
+        if (!fresh)
+            continue;
+        for (i = 0; i < F->nsnaps; i++)
+            if (F->snaps[i].data == t->data && F->snaps[i].format_word == t->format_word &&
+                F->snaps[i].size_word == t->size_word)
+                break;
+        if (i < F->nsnaps)
+            continue;                   /* copied for an earlier draw of this frame */
+        jsf_xtex_describe(t->format_word, t->size_word, &info);
+        if (!info.known || !info.bytes || !info.width || !info.height || info.width > 4096 || info.height > 4096 ||
+            target_known(t->data, info.width, info.height))
+            continue;
+        levels = !tex_level0 ? jsf_xtex_level_count(&info) : 1;
+        jsf_xtex_level(&info, levels - 1, &last, &off);
+        bytes = off + last.bytes;
+        if (!bytes || F->snap_len + bytes > 64u * 1024 * 1024)
+            continue;
+        F->snap_blob = grow(F->snap_blob, &F->snap_cap, F->snap_len + bytes, 1);
+        F->snaps = grow(F->snaps, &F->cap_snaps, F->nsnaps + 1, sizeof *F->snaps);
+        memcpy(F->snap_blob + F->snap_len,
+               (const uint8_t *)((uintptr_t)(t->data | 0x80000000u) + g_xbox_mem_offset), bytes);
+        F->snaps[F->nsnaps].data = t->data;
+        F->snaps[F->nsnaps].format_word = t->format_word;
+        F->snaps[F->nsnaps].size_word = t->size_word;
+        F->snaps[F->nsnaps].off = F->snap_len;
+        F->snaps[F->nsnaps].bytes = bytes;
+        F->nsnaps++;
+        F->snap_len += bytes;
+    }
+}
+
 static tex_slot texture_for(const jsf_tex_ref *t)
 {
     jsf_xtex_info info;
@@ -2319,6 +2400,12 @@ static tex_slot texture_for(const jsf_tex_ref *t)
         { slot.tex = g->tex; return slot; }      /* already checked this frame */
     /* The CPU view of a resource is Data | 0x80000000, as D3D computes it. */
     src = (const uint8_t *)((uintptr_t)(t->data | 0x80000000u) + g_xbox_mem_offset);
+    for (uint32_t i = 0; i < F->nsnaps; i++)
+        if (F->snaps[i].data == t->data && F->snaps[i].format_word == t->format_word &&
+            F->snaps[i].size_word == t->size_word) {
+            src = F->snap_blob + F->snaps[i].off;     /* as it was when drawn (note_new_textures) */
+            break;
+        }
     levels = info.known && !tex_level0 ? jsf_xtex_level_count(&info) : 1;
     if (!g) {
         SDL_GPUTextureCreateInfo ti;
