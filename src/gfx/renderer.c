@@ -803,9 +803,16 @@ bool jsf_gfx_draw_fvf(const jsf_draw *d, const jsf_gpu_fvf *g, uint32_t nv,
     return true;
 }
 
+/* A frame of the capture: F12's (or JSF_CAPTURE's) and, with
+ * JSF_CAPTURE_SEQ=n, the n - 1 after it, each logged and saved. */
+static bool in_capture(uint64_t frame)
+{
+    return frame >= capture_frame && frame - capture_frame < capture_seq;
+}
+
 bool jsf_gfx_capturing(void)
 {
-    return frames + 1 == capture_frame;
+    return in_capture(frames + 1);
 }
 
 /* ── Pipelines and samplers ───────────────────────────────────────────── */
@@ -4310,7 +4317,7 @@ static void replay(SDL_GPUCommandBuffer *cmd)
         if (c->kind == CMD_DRAW)
             for (int s = 0; s < 4; s++)
                 tex[s] = slot_texture(&F->tex[i * 4 + s]);
-        if (F->frame == capture_frame && replay_limit == UINT32_MAX)
+        if (in_capture(F->frame) && replay_limit == UINT32_MAX)
             log_command(i, c, tex);
 
         if (c->kind == CMD_CLEAR) {
@@ -7035,6 +7042,8 @@ static void draw_frame_main(frame_data *f, frame_data *prev, float t)
         memcpy(gamma_rgba, f->gamma, sizeof gamma_rgba);
         gamma_dirty = true;
     }
+    if (!prev && in_capture(f->frame) && f->frame != capture_frame)
+        SDL_Log("capture: frame %llu", (unsigned long long)f->frame);
     if (!prev && f->frame == capture_frame) {
         capture_steps();
         capture_shadows();
@@ -7100,7 +7109,7 @@ static void draw_frame_main(frame_data *f, frame_data *prev, float t)
 #endif
     if (shot)
         save_screenshot(&cmd, shot_dir, "frame");
-    else if (!prev && f->frame == capture_frame) {
+    else if (!prev && in_capture(f->frame)) {
         save_screenshot(&cmd, ".", "capture");
         SDL_Log("capture: saved capture_%05llu.bmp", (unsigned long long)f->frame);
     }
@@ -7486,7 +7495,7 @@ void jsf_gfx_main_loop(void)
             if (prev && f->frame >= capture_frame && f->frame < capture_frame + capture_seq)
                 capture_interp(prev, cur);
             /* Captures and screenshots are of the frame as it is. */
-            if (!interp || !prev || shot_frame(f) || f->frame == capture_frame) {
+            if (!interp || !prev || shot_frame(f) || in_capture(f->frame)) {
                 draw_frame(f, NULL, 1.0f);
                 win_shown++;
                 SDL_LockMutex(q_lock);
