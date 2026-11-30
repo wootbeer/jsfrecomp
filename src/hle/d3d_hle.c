@@ -2870,6 +2870,28 @@ static bool in_big_piece(const float b[4], float a)
     return false;
 }
 
+/* Whether a piece's middle is well inside a big piece put against a side,
+ * drawn before it this frame (within 80% of the way from the big piece's
+ * middle to its edges, each way); its side in *a. A panel's own pieces
+ * are: the power selector that comes up in the left panel, new to it, its
+ * middle near the panel's. A target's marker over a panel sits at its rim
+ * (the yellow arc on the right panel's top edge). */
+static bool deep_in_panel(const float b[4], float *a)
+{
+    float cx = 0.5f * (b[0] + b[2]), cy = 0.5f * (b[1] + b[3]);
+
+    for (int i = 0; i < nbig_pieces[big_fill]; i++) {
+        const float *p = big_pieces[big_fill][i].b;
+        float hx = 0.5f * (p[2] - p[0]), hy = 0.5f * (p[3] - p[1]);
+        if (hx > 0.0f && hy > 0.0f && SDL_fabsf(cx - 0.5f * (p[0] + p[2])) < 0.8f * hx &&
+            SDL_fabsf(cy - 0.5f * (p[1] + p[3])) < 0.8f * hy) {
+            *a = big_pieces[big_fill][i].anchor;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Whether a piece's middle is inside a big piece put against either side. */
 static bool in_a_panel(const float b[4])
 {
@@ -2951,7 +2973,7 @@ static float hud_anchor(const float b[4], int rtw, int rth)
          * close in front, its bracket over the left one) took the panel's
          * ring and lights, and they left it for the middle */
         float pa;
-        if (jsf_settings_get()->hud_edges && panel_part(b, &pa)) {
+        if (jsf_settings_get()->hud_edges && (panel_part(b, &pa) || deep_in_panel(b, &pa))) {
             side_piece(b, pa);          /* kept as the panel's, this frame too */
             return pa;
         }
