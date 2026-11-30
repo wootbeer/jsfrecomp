@@ -79,8 +79,56 @@ static int narrows[2], arrow_fill;
 static float marked[2][MAX_MARKED][3];
 static int nmarked[2];
 
+/* The sprites of the targets' markers (the marker's +0x78 to +0x98: the
+ * bracket +0x84, the off-screen arrow +0x80, the arcs and lead triangle),
+ * as the marker routine had them in the last few frames. A HUD draw with
+ * one of them on the guest stack is that marker's (the game drawing the
+ * sprite): not a panel's, whatever it is over. */
+#define MARKER_SLOTS 1024u
+static struct { uint32_t p; uint64_t frame; } msprites[MARKER_SLOTS];
+static uint64_t ws_frame = 1;
+
+static void marker_sprite_add(uint32_t p)
+{
+    uint32_t h = (p * 2654435761u >> 8) & (MARKER_SLOTS - 1);
+
+    for (uint32_t i = 0; i < 32; i++) {
+        uint32_t k = (h + i) & (MARKER_SLOTS - 1);
+        if (msprites[k].p == p || !msprites[k].p || msprites[k].frame + 120 < ws_frame) {
+            msprites[k].p = p;
+            msprites[k].frame = ws_frame;
+            return;
+        }
+    }
+}
+
+static bool marker_sprite_is(uint32_t p)
+{
+    uint32_t h = (p * 2654435761u >> 8) & (MARKER_SLOTS - 1);
+
+    for (uint32_t i = 0; i < 32; i++) {
+        uint32_t k = (h + i) & (MARKER_SLOTS - 1);
+        if (msprites[k].p == p)
+            return msprites[k].frame + 3 >= ws_frame;
+        if (!msprites[k].p)
+            return false;
+    }
+    return false;
+}
+
+unsigned jsf_widescreen_marker_sprite(unsigned esp)
+{
+    for (uint32_t a = esp; a < esp + 0x800u; a += 4) {
+        uint32_t v = MEM32(a);
+        if (v >= 0x00010000u && v < 0x08000000u && !(v & 3u) && marker_sprite_is(v))
+            return v;
+    }
+    return 0;
+}
+
 void jsf_widescreen_frame(void)
 {
+    ws_frame++;
     arrow_fill ^= 1;
     narrows[arrow_fill] = 0;
     nmarked[arrow_fill] = 0;
@@ -195,6 +243,12 @@ void sub_00121A12(void)
     float k = jsf_widescreen_k();
     uint32_t ret = MEM32(g_esp), arg = MEM32(g_esp + 4);
 
+    if ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))
+        for (uint32_t o = 0x78u; o <= 0x98u; o += 4) {
+            uint32_t sp = g_ecx ? MEM32(g_ecx + o) : 0;
+            if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u))
+                marker_sprite_add(sp);
+        }
     if (k < 1.0f && ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))) {
         uint32_t ebp = g_esp + 0x84u, cam = g_edi, mk = MEM32(g_ecx + 0x84u);
         uint32_t back = MEM32(ebp + 0x74u);     /* 0x0012204E's own return */

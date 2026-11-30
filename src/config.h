@@ -98,6 +98,9 @@ bool jsf_widescreen_arrow_at(float x, float y, int w, int h);
  * close around a target the game marks on the screen (this frame or the
  * last): part of its marker. */
 bool jsf_widescreen_marker_at(float x, float y);
+/* The sprite of a target's marker the game is drawing, found on the guest
+ * stack from esp up (0: none, a HUD panel's or anything else). */
+unsigned jsf_widescreen_marker_sprite(unsigned esp);
 /* The aspect setting asks for 4:3 in a widescreen game or the other way:
  * that takes a restart (16:9 and 21:9 switch at the next frame). */
 bool jsf_widescreen_needs_restart(void);

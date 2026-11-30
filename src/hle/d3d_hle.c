@@ -122,10 +122,14 @@ typedef struct {
     uint32_t v0, nv;        /* its vertices in the frame */
     float b[4];             /* bounds, the game's pixels */
     bool full, tex;         /* as wide as the screen; textured */
+    bool marker;            /* a target's marker's sprite (hud_marker_draw) */
     uint32_t tex0;          /* its texture's address */
     float k, at;            /* the squeeze it got */
 } flat_rec;
 static flat_rec *flat_recs;
+/* The draw being made is a target's marker's (jsf_widescreen_marker_sprite):
+ * hud_anchor puts it with the 3D it marks, never with a panel. */
+static bool hud_marker_draw;
 static uint32_t nflat_recs, cap_flat_recs;
 static void resqueeze_frame(int state);
 static void keep_groups_whole(void);
@@ -2965,18 +2969,14 @@ static float hud_anchor(const float b[4], int rtw, int rth)
     float cx = 0.5f * (b[0] + b[2]), cy0 = 0.5f * (b[1] + b[3]);
     bool near_border = cx < 0.15f * (float)rtw || cx > 0.85f * (float)rtw || cy0 < 0.15f * (float)rth ||
                        cy0 > 0.85f * (float)rth;
-    /* Close around a target the game marks: part of its marker, in the
-     * middle with the 3D it marks, whatever panel it is over. */
-    if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && b[3] - b[1] < (float)rth / 5.0f &&
-        jsf_widescreen_marker_at(cx, cy0)) {
-        /* unless a panel had it there: a target over a panel (a wingman
-         * close in front, its bracket over the left one) took the panel's
-         * ring and lights, and they left it for the middle */
-        float pa;
-        if (jsf_settings_get()->hud_edges && (panel_part(b, &pa) || deep_in_panel(b, &pa))) {
-            side_piece(b, pa);          /* kept as the panel's, this frame too */
-            return pa;
-        }
+    /* A target's marker, as the game says (the sprite it draws, on the
+     * stack): about the middle with the 3D it marks, or, an arrow, where
+     * the game put it on the border. Guessing it from where its pieces
+     * were (close around a target, over a panel or not) took panels'
+     * pieces for markers' and markers' for panels'. */
+    if (hud_marker_draw) {
+        if (near_border && jsf_widescreen_arrow_at(cx, cy0, rtw, rth))
+            return (b[0] + b[2]) / (float)rtw - 1.0f;
         return 0.0f;
     }
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && near_border && !in_a_panel(b) &&
@@ -3044,7 +3044,9 @@ static void squeeze_for(const flat_rec *r, int s, float *k, float *at)
     }
     *k = jsf_widescreen_k();
     overlay_screen = s == 1;        /* piece_anchor's rules for s, recording nothing */
+    hud_marker_draw = r->marker;
     *at = piece_anchor(r->b, rtw, rth, false);
+    hud_marker_draw = false;
     overlay_screen = over;
 }
 
@@ -3096,7 +3098,9 @@ static void keep_groups_whole(void)
         const flat_rec *r = &flat_recs[i];
         /* not the corner panels (big pieces against a side) nor their
          * parts; the lead triangle, turned, can be 64 square itself */
-        if (r->full || !r->tex0 || r->k == 0.0f || (r->at != 0.0f && in_big_piece(r->b, r->at)) ||
+        /* a target's marker's pieces alone (hud_marker_draw); a panel's are
+         * left with their panel */
+        if (!r->marker || r->full || !r->tex0 || r->k == 0.0f ||
             r->b[2] - r->b[0] >= 0.3f * (float)rtw || r->b[3] - r->b[1] >= 0.3f * (float)rth)
             continue;
         idx[n] = (uint16_t)i;
@@ -3313,6 +3317,19 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
             }
         }
     }
+    /* whose sprite this is: a target's marker's, or not (hud_marker_draw) */
+    hud_marker_draw = false;
+    if (on_screen() && jsf_widescreen_active() && !(st.vshader & 1) &&
+        ((st.vshader & 0x00E) == 0x004 || hud_ortho())) {
+        uint32_t sp = jsf_widescreen_marker_sprite(g_esp);
+        hud_marker_draw = sp != 0;
+        if (jsf_gfx_capturing()) {
+            float b[4];
+            if (screen_box(base, stride, first, count, b))
+                SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x: %s %08x", b[0], b[2], b[1], b[3],
+                        st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, sp ? "a marker's sprite" : "not a marker's", sp);
+        }
+    }
     if (nhud_boxes < MAX_HUD_BOXES && !(st.vshader & 1) && (st.vshader & 0x00E) != 0x004 && hud_ortho()) {
         /* a HUD piece (not a full-width backdrop), for 3D drawn inside it */
         float b[4];
@@ -3354,6 +3371,7 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
         rec.full = rec.b[0] <= 0.5f && rec.b[2] >= (float)rtw - 1.5f;
         rec.tex = st.tex[0] != 0;
         rec.tex0 = st.tex[0];
+        rec.marker = hud_marker_draw;
         rec.k = hud_k;
         rec.at = hud_at;
     }
