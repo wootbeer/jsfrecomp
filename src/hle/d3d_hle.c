@@ -1384,6 +1384,7 @@ void sub_00226830(void)
 
 static bool hud_menu(void);
 static float hud_anchor(const float b[4], int rtw, int rth);
+static bool in_big_piece(const float b[4], float a);
 static void target_size(int *w, int *h);
 static void mat_mul(const float *a, const float *b, float *out);
 
@@ -1433,7 +1434,13 @@ static bool hud_viewport(float vp[4])
     b[0] = (float)st.vp_x; b[1] = (float)st.vp_y;
     b[2] = b[0] + (float)st.vp_w; b[3] = b[1] + (float)st.vp_h;
     k = jsf_widescreen_k();
-    at = (hud_anchor(b, rtw, rth) + 1.0f) * 0.5f * (float)rtw;
+    /* Inside a panel (drawn before it this frame), that panel's side: a
+     * target over the right panel took the target display's viewport for
+     * its marker's, and the ship left the panel for the middle. */
+    {
+        float a = in_big_piece(b, -1.0f) ? -1.0f : in_big_piece(b, 1.0f) ? 1.0f : hud_anchor(b, rtw, rth);
+        at = (a + 1.0f) * 0.5f * (float)rtw;
+    }
     vp[0] = at + (b[0] - at) * k;
     vp[1] = b[1];
     vp[2] = (float)st.vp_w * k;
@@ -3292,7 +3299,9 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
         if (hud_sprite(base, stride, first, count, b) && (b[0] > 0.5f || b[2] < (float)rtw - 1.5f) &&
             b[2] - b[0] >= 16.0f && b[3] - b[1] >= 16.0f) {
             memcpy(hud_boxes[nhud_boxes].b, b, sizeof b);
-            hud_boxes[nhud_boxes].anchor = piece_anchor(b, rtw, rth, false);
+            /* in a panel, the panel's side (hud_viewport) */
+            hud_boxes[nhud_boxes].anchor = in_big_piece(b, -1.0f) ? -1.0f : in_big_piece(b, 1.0f) ? 1.0f
+                                         : piece_anchor(b, rtw, rth, false);
             nhud_boxes++;
         }
     }
