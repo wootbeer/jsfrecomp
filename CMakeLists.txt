@@ -313,4 +313,10 @@ if(EXISTS "${JSF_GEN_DIR}/recomp_dispatch.c")
 else()
     message(STATUS "Jedi Starfighter Recomp: no generated code in ${JSF_GEN_DIR}; "
                    "building the launcher only (run tools/recomp.py first)")
+    # The launcher's menu (overlay.c) builds with the game code in jsf_host;
+    # alone, it builds here, without what it reaches in the game. Not
+    # JSF_HAVE_RECOMP, which is defined on this target in the full build too
+    # but not on jsf_host, where overlay.c builds then.
+    target_sources(JediStarfighterRecomp PRIVATE src/gfx/overlay.c)
+    target_compile_definitions(JediStarfighterRecomp PRIVATE JSF_LAUNCHER_ONLY=1)
 endif()

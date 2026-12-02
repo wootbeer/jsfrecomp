@@ -15,8 +15,10 @@
 
 #include "../config.h"
 #include "../input_map.h"
+#ifndef JSF_LAUNCHER_ONLY
 #include "renderer.h"
 #include "../audio/mixer.h"
+#endif
 #ifdef JSF_HAVE_LSFG
 #include "lsfg_present.h"
 #endif
@@ -24,7 +26,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifndef JSF_LAUNCHER_ONLY
 #include "guest/program.h"
+#else
+/* The launcher alone (no gen/ yet, CMakeLists.txt): no game to reach, its
+ * menu 4:3, no frame generation. */
+float jsf_widescreen_ratio(void) { return 4.0f / 3.0f; }
+bool jsf_widescreen_needs_restart(void) { return false; }
+static bool jsf_gfx_lsfg_active(void) { return false; }
+#endif
 #ifdef __ANDROID__
 #include "android/android_gpu.h"
 #endif
@@ -333,6 +343,10 @@ static void page_back(void)
  * nothing is greyed; kept for a second one. */
 static bool item_inactive(int item)
 {
+#ifdef JSF_LAUNCHER_ONLY
+    (void)item;
+    return false;
+#else
     if (launcher || jsf_program_active() == JSF_PROGRAM_MAIN)
         return false;
     switch (item) {
@@ -343,6 +357,7 @@ static bool item_inactive(int item)
     default:
         return false;
     }
+#endif
 }
 
 /* Change the selected line by one step: dir -1 or +1. */
@@ -393,7 +408,9 @@ static void change(int dir)
     case ITEM_TOUCH_ALPHA: s->touch_opacity = SDL_clamp(s->touch_opacity + 5 * dir, 10, 100); break;
     case ITEM_3D:
         s->audio_out = (s->audio_out + JSF_AUDIO_COUNT + dir) % JSF_AUDIO_COUNT;
+#ifndef JSF_LAUNCHER_ONLY
         jsf_mixer_apply_output();
+#endif
         break;
     case ITEM_HRTF:   s->hrtf = !s->hrtf; break;
     case ITEM_FPS:    s->show_fps = !s->show_fps; break;
@@ -739,7 +756,11 @@ void jsf_overlay_frame(void)
     {   /* "Building shaders" while the renderer makes them (more than half a
          * second of it, so a single quick one shows nothing) */
         static Uint64 since;
+#ifdef JSF_LAUNCHER_ONLY
+        bool b = false;
+#else
         bool b = jsf_gfx_building();
+#endif
         bool show;
         if (!b)
             since = 0;
