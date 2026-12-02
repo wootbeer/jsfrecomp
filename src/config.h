@@ -103,6 +103,8 @@ bool jsf_widescreen_marker_at(float x, float y);
 unsigned jsf_widescreen_marker_sprite(unsigned esp);
 /* The object the game is drawing now (its draw routine's argument). */
 unsigned jsf_widescreen_drawn_object(void);
+/* How the last draw was found a marker's (the capture's log). */
+const char *jsf_widescreen_marker_how(void);
 /* The aspect setting asks for 4:3 in a widescreen game or the other way:
  * that takes a restart (16:9 and 21:9 switch at the next frame). */
 bool jsf_widescreen_needs_restart(void);

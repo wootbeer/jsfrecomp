@@ -29,6 +29,7 @@
 #include <SDL3/SDL.h>
 
 #include <math.h>
+#include <stdio.h>
 
 /* A static menu screen (d3d_hle.c: a menu's backdrop and little 3D)
  * is drawn and shown as the 4:3 the game made it: the Flash menus fill
@@ -130,25 +131,56 @@ unsigned jsf_widescreen_drawn_object(void)
     return drawn_obj;
 }
 
-/* A marker's sprite: the object being drawn, or one it points to in its
- * first fields (its owner); else one on the guest stack. */
+/* How the last draw was found to be a marker's (for the capture's log). */
+static char marker_how[64];
+
+const char *jsf_widescreen_marker_how(void)
+{
+    return marker_how;
+}
+
+static bool ptr_ok(uint32_t v)
+{
+    return v >= 0x00010000u && v < 0x08000000u && !(v & 3u);
+}
+
+/* A marker's sprite: the object being drawn is one, or points to one (or
+ * to a marker) in its first 0x200 bytes, or one points to it in its own
+ * first 0x200 bytes; else one on the guest stack. */
 unsigned jsf_widescreen_marker_sprite(unsigned esp)
 {
     uint32_t o = drawn_obj;
 
-    if (o >= 0x00010000u && o < 0x08000000u && !(o & 3u)) {
-        if (marker_sprite_is(o))
+    marker_how[0] = 0;
+    if (ptr_ok(o)) {
+        if (marker_sprite_is(o)) {
+            snprintf(marker_how, sizeof marker_how, "is one");
             return o;
-        for (uint32_t f = 0; f < 0x40u; f += 4) {
+        }
+        for (uint32_t f = 0; f < 0x200u; f += 4) {
             uint32_t v = MEM32(o + f);
-            if (v >= 0x00010000u && v < 0x08000000u && !(v & 3u) && marker_sprite_is(v))
+            if (ptr_ok(v) && marker_sprite_is(v)) {
+                snprintf(marker_how, sizeof marker_how, "object+%x -> it", f);
                 return v;
+            }
+        }
+        for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
+            uint32_t c = msprites[k].p;
+            if (!c || msprites[k].frame + 3 < ws_frame)
+                continue;
+            for (uint32_t f = 0; f < 0x200u; f += 4)
+                if (MEM32(c + f) == o) {
+                    snprintf(marker_how, sizeof marker_how, "it+%x -> object", f);
+                    return c;
+                }
         }
     }
     for (uint32_t a = esp; a < esp + 0x800u; a += 4) {
         uint32_t v = MEM32(a);
-        if (v >= 0x00010000u && v < 0x08000000u && !(v & 3u) && marker_sprite_is(v))
+        if (ptr_ok(v) && marker_sprite_is(v)) {
+            snprintf(marker_how, sizeof marker_how, "on the stack");
             return v;
+        }
     }
     return 0;
 }
@@ -274,6 +306,8 @@ void sub_00121A12(void)
     if ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))
     {
         static int logged;
+        if (g_ecx)
+            marker_sprite_add(g_ecx);   /* the marker itself */
         for (uint32_t o = 0x78u; o <= 0x98u; o += 4) {
             uint32_t sp = g_ecx ? MEM32(g_ecx + o) : 0;
             if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u))
