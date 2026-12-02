@@ -310,8 +310,15 @@ void sub_00121A12(void)
             marker_sprite_add(g_ecx);   /* the marker itself */
         for (uint32_t o = 0x78u; o <= 0x98u; o += 4) {
             uint32_t sp = g_ecx ? MEM32(g_ecx + o) : 0;
-            if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u))
+            if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u)) {
+                uint32_t root = MEM32(sp + 0x90u);
                 marker_sprite_add(sp);
+                /* what it draws: an arc's piece is the object at +0x90
+                 * (owner's capture: 'it+90 -> object'); the bracket's eight
+                 * pieces, maybe its parts, pointing back to it */
+                if (root >= 0x00010000u && root < 0x08000000u && !(root & 3u))
+                    marker_sprite_add(root);
+            }
         }
         if (logged++ < 4 && g_ecx)
             SDL_Log("widescreen: marker %08x, its sprites +78.. %08x %08x %08x %08x %08x %08x %08x %08x %08x", g_ecx,

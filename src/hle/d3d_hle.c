@@ -3331,6 +3331,17 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
                         sp ? "a marker's sprite" : "not a marker's", sp);
             if (sp)
                 SDL_Log("capture:   (%s)", jsf_widescreen_marker_how());
+            else if (st.tex[0] && (MEM32(st.tex[0] + 4) == 0x00915000u || MEM32(st.tex[0] + 4) == 0x0091B000u)) {
+                /* a bracket's atlas, not found a marker's: its object's first
+                 * words, to find how it hangs from its sprite */
+                static int dumped;
+                uint32_t o = jsf_widescreen_drawn_object();
+                if (o && dumped++ < 6)
+                    for (uint32_t f = 0; f < 0x100u; f += 0x20)
+                        SDL_Log("capture:   %08x+%02x: %08x %08x %08x %08x %08x %08x %08x %08x", o, f,
+                                MEM32(o + f), MEM32(o + f + 4), MEM32(o + f + 8), MEM32(o + f + 12),
+                                MEM32(o + f + 16), MEM32(o + f + 20), MEM32(o + f + 24), MEM32(o + f + 28));
+            }
         }
     }
     if (nhud_boxes < MAX_HUD_BOXES && !(st.vshader & 1) && (st.vshader & 0x00E) != 0x004 && hud_ortho()) {

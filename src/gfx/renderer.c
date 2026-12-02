@@ -83,15 +83,22 @@ static bool shadow_native;
 
 /* How many of our pixels a shadow map has to one of the game's, each way:
  * 1 with Shadows Low, else the render scale. */
+/* A shadow map's scale is the render scale up to 4: Jedi Starfighter's
+ * 2048x1024 map at 6x was 12288x6144 (some 300 MB of depth), little
+ * sharper than at 4x, and the owner's AMD driver timed out. */
+#define SHADOW_SCALE_MAX 4.0f
+
 float jsf_gfx_shadow_scale(void)
 {
-    return shadow_native ? 1.0f : rscale;
+    return shadow_native ? 1.0f : rscale < SHADOW_SCALE_MAX ? rscale : SHADOW_SCALE_MAX;
 }
 
 /* A target's size in our pixels. */
 static uint32_t target_px(uint32_t v, bool depth_only)
 {
-    return depth_only && shadow_native ? v : (uint32_t)sc((int)v);
+    if (depth_only)
+        return (uint32_t)lroundf((float)v * jsf_gfx_shadow_scale());
+    return (uint32_t)sc((int)v);
 }
 static SDL_GPUSampleCount sample_count = SDL_GPU_SAMPLECOUNT_1;
 static SDL_GPUTexture *frame_ms;
