@@ -3326,8 +3326,9 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
         if (jsf_gfx_capturing()) {
             float b[4];
             if (screen_box(base, stride, first, count, b))
-                SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x: %s %08x", b[0], b[2], b[1], b[3],
-                        st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, sp ? "a marker's sprite" : "not a marker's", sp);
+                SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x, object %08x: %s %08x", b[0], b[2], b[1],
+                        b[3], st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, jsf_widescreen_drawn_object(),
+                        sp ? "a marker's sprite" : "not a marker's", sp);
         }
     }
     if (nhud_boxes < MAX_HUD_BOXES && !(st.vshader & 1) && (st.vshader & 0x00E) != 0x004 && hud_ortho()) {

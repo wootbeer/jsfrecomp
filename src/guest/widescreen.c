@@ -116,8 +116,35 @@ static bool marker_sprite_is(uint32_t p)
     return false;
 }
 
+/* The object the game is drawing (0x000259AD, its argument: every HUD
+ * sprite is drawn through it), for the HUD draws it makes. */
+static uint32_t drawn_obj;
+
+void sub_000259AD_enter(void)
+{
+    drawn_obj = MEM32(g_esp + 4);
+}
+
+unsigned jsf_widescreen_drawn_object(void)
+{
+    return drawn_obj;
+}
+
+/* A marker's sprite: the object being drawn, or one it points to in its
+ * first fields (its owner); else one on the guest stack. */
 unsigned jsf_widescreen_marker_sprite(unsigned esp)
 {
+    uint32_t o = drawn_obj;
+
+    if (o >= 0x00010000u && o < 0x08000000u && !(o & 3u)) {
+        if (marker_sprite_is(o))
+            return o;
+        for (uint32_t f = 0; f < 0x40u; f += 4) {
+            uint32_t v = MEM32(o + f);
+            if (v >= 0x00010000u && v < 0x08000000u && !(v & 3u) && marker_sprite_is(v))
+                return v;
+        }
+    }
     for (uint32_t a = esp; a < esp + 0x800u; a += 4) {
         uint32_t v = MEM32(a);
         if (v >= 0x00010000u && v < 0x08000000u && !(v & 3u) && marker_sprite_is(v))
@@ -129,6 +156,7 @@ unsigned jsf_widescreen_marker_sprite(unsigned esp)
 void jsf_widescreen_frame(void)
 {
     ws_frame++;
+    drawn_obj = 0;
     arrow_fill ^= 1;
     narrows[arrow_fill] = 0;
     nmarked[arrow_fill] = 0;
@@ -244,11 +272,19 @@ void sub_00121A12(void)
     uint32_t ret = MEM32(g_esp), arg = MEM32(g_esp + 4);
 
     if ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))
+    {
+        static int logged;
         for (uint32_t o = 0x78u; o <= 0x98u; o += 4) {
             uint32_t sp = g_ecx ? MEM32(g_ecx + o) : 0;
             if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u))
                 marker_sprite_add(sp);
         }
+        if (logged++ < 4 && g_ecx)
+            SDL_Log("widescreen: marker %08x, its sprites +78.. %08x %08x %08x %08x %08x %08x %08x %08x %08x", g_ecx,
+                    MEM32(g_ecx + 0x78), MEM32(g_ecx + 0x7C), MEM32(g_ecx + 0x80), MEM32(g_ecx + 0x84),
+                    MEM32(g_ecx + 0x88), MEM32(g_ecx + 0x8C), MEM32(g_ecx + 0x90), MEM32(g_ecx + 0x94),
+                    MEM32(g_ecx + 0x98));
+    }
     if (k < 1.0f && ((ret == 0x00122395u && arg == 0u) || (ret == 0x00122227u && arg == 1u))) {
         uint32_t ebp = g_esp + 0x84u, cam = g_edi, mk = MEM32(g_ecx + 0x84u);
         uint32_t back = MEM32(ebp + 0x74u);     /* 0x0012204E's own return */
