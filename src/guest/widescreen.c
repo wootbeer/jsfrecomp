@@ -30,6 +30,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 /* A static menu screen (d3d_hle.c: a menu's backdrop and little 3D)
  * is drawn and shown as the 4:3 the game made it: the Flash menus fill
@@ -88,6 +89,7 @@ static int nmarked[2];
 #define MARKER_SLOTS 1024u
 static struct { uint32_t p; uint64_t frame; } msprites[MARKER_SLOTS];
 static uint64_t ws_frame = 1;
+static uint32_t sprites_new;   /* sprites seen for the first time: a 'no' kept is stale */
 
 static void marker_sprite_add(uint32_t p)
 {
@@ -96,6 +98,8 @@ static void marker_sprite_add(uint32_t p)
     for (uint32_t i = 0; i < 32; i++) {
         uint32_t k = (h + i) & (MARKER_SLOTS - 1);
         if (msprites[k].p == p || !msprites[k].p || msprites[k].frame + 120 < ws_frame) {
+            if (msprites[k].p != p)
+                sprites_new++;
             msprites[k].p = p;
             msprites[k].frame = ws_frame;
             return;
@@ -145,35 +149,74 @@ static bool ptr_ok(uint32_t v)
 }
 
 /* A marker's sprite: the object being drawn is one, or points to one (or
- * to a marker) in its first 0x200 bytes, or one points to it in its own
- * first 0x200 bytes; else one on the guest stack. */
+ * to a marker) in its first 0x200 bytes, or one of the objects it points
+ * to in its first 0x100 does in its own first 0x40 (a bracket's pieces
+ * share a group at +0x68), or a sprite points to the drawn object in its
+ * first 0x200 bytes; else one on the guest stack. The answer for an
+ * object is kept 30 frames (the HUD's objects last). */
+static uint32_t find_sprite(uint32_t o)
+{
+    if (marker_sprite_is(o)) {
+        snprintf(marker_how, sizeof marker_how, "is one");
+        return o;
+    }
+    for (uint32_t f = 0; f < 0x200u; f += 4) {
+        uint32_t v = MEM32(o + f);
+        if (ptr_ok(v) && marker_sprite_is(v)) {
+            snprintf(marker_how, sizeof marker_how, "object+%x -> it", f);
+            return v;
+        }
+    }
+    for (uint32_t f = 0; f < 0x100u; f += 4) {
+        uint32_t v = MEM32(o + f);
+        if (!ptr_ok(v) || v == o)
+            continue;
+        for (uint32_t g = 0; g < 0x40u; g += 4) {
+            uint32_t w = MEM32(v + g);
+            if (ptr_ok(w) && marker_sprite_is(w)) {
+                snprintf(marker_how, sizeof marker_how, "object+%x -> %08x+%x -> it", f, v, g);
+                return w;
+            }
+        }
+    }
+    for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
+        uint32_t c = msprites[k].p;
+        if (!c || msprites[k].frame + 3 < ws_frame)
+            continue;
+        for (uint32_t f = 0; f < 0x200u; f += 4)
+            if (MEM32(c + f) == o) {
+                snprintf(marker_how, sizeof marker_how, "it+%x -> object", f);
+                return c;
+            }
+    }
+    return 0;
+}
+
+#define VERDICT_SLOTS 1024u
+static struct { uint32_t o, sprite, gen; uint64_t frame; char how[64]; } verdicts[VERDICT_SLOTS];
+
 unsigned jsf_widescreen_marker_sprite(unsigned esp)
 {
     uint32_t o = drawn_obj;
 
     marker_how[0] = 0;
     if (ptr_ok(o)) {
-        if (marker_sprite_is(o)) {
-            snprintf(marker_how, sizeof marker_how, "is one");
-            return o;
+        uint32_t k = (o * 2654435761u >> 8) & (VERDICT_SLOTS - 1);
+        if (verdicts[k].o == o && verdicts[k].frame + 30 > ws_frame &&
+            (verdicts[k].sprite || verdicts[k].gen == sprites_new)) {
+            memcpy(marker_how, verdicts[k].how, sizeof marker_how);
+            if (verdicts[k].sprite && !marker_sprite_is(verdicts[k].sprite))
+                verdicts[k].frame = 0;          /* its marker is gone: look again */
+            else
+                return verdicts[k].sprite;
         }
-        for (uint32_t f = 0; f < 0x200u; f += 4) {
-            uint32_t v = MEM32(o + f);
-            if (ptr_ok(v) && marker_sprite_is(v)) {
-                snprintf(marker_how, sizeof marker_how, "object+%x -> it", f);
-                return v;
-            }
-        }
-        for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
-            uint32_t c = msprites[k].p;
-            if (!c || msprites[k].frame + 3 < ws_frame)
-                continue;
-            for (uint32_t f = 0; f < 0x200u; f += 4)
-                if (MEM32(c + f) == o) {
-                    snprintf(marker_how, sizeof marker_how, "it+%x -> object", f);
-                    return c;
-                }
-        }
+        verdicts[k].o = o;
+        verdicts[k].frame = ws_frame;
+        verdicts[k].gen = sprites_new;
+        verdicts[k].sprite = find_sprite(o);
+        memcpy(verdicts[k].how, marker_how, sizeof marker_how);
+        if (verdicts[k].sprite)
+            return verdicts[k].sprite;
     }
     for (uint32_t a = esp; a < esp + 0x800u; a += 4) {
         uint32_t v = MEM32(a);
