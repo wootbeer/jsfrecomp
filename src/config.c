@@ -120,6 +120,56 @@ const char *jsf_data_dir(void)
     return data_dir;
 }
 
+/* DIR, ending in a path separator, into out; the folder made if missing.
+ * False if it cannot be made, or is no folder. */
+static bool set_dir(char *out, size_t len, const char *dir)
+{
+    size_t n;
+    SDL_PathInfo info;
+
+    if (!dir || !dir[0] || strlen(dir) + 2 > len)
+        return false;
+    SDL_strlcpy(out, dir, len);
+    n = strlen(out);
+    if (out[n - 1] != '/' && out[n - 1] != '\\') {
+#ifdef _WIN32
+        out[n] = '\\';
+#else
+        out[n] = '/';
+#endif
+        out[n + 1] = '\0';
+    }
+    if (!SDL_GetPathInfo(out, &info) && !SDL_CreateDirectory(out)) {
+        out[0] = '\0';
+        return false;
+    }
+    if (!SDL_GetPathInfo(out, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
+        out[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool jsf_data_dir_set(const char *dir)
+{
+    if (!set_dir(data_dir, sizeof data_dir, dir))
+        return false;
+    jsf_data_dir_note = "--data-dir";
+    return true;
+}
+
+static char log_dir[JSF_PATH_MAX];
+
+bool jsf_log_dir_set(const char *dir)
+{
+    return set_dir(log_dir, sizeof log_dir, dir);
+}
+
+const char *jsf_log_dir(void)
+{
+    return log_dir[0] ? log_dir : jsf_data_dir();
+}
+
 void jsf_save_dir(char *out, size_t len)
 {
     const char *base = jsf_data_dir();

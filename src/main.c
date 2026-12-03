@@ -9,12 +9,15 @@
  *   JediStarfighterRecomp --boot           play at once, without the launcher
  *   JediStarfighterRecomp --no-boot        set the title up without running it
  *   JediStarfighterRecomp --log FILE       write the log into FILE
+ *   JediStarfighterRecomp --data-dir DIR   settings, saves, caches and imported game
+ *                                          files in DIR, for this run (--save-dir too)
+ *   JediStarfighterRecomp --log-dir DIR    the logs (and xbox_kernel.log) in DIR
  *   JediStarfighterRecomp --NAME VALUE     a setting for this run (--help lists them)
  *   (--launch-data FILE: internal, a program on the disc starting another;
  *   src/guest/relaunch.c)
  *
- * Release builds always log: to jsfrecomp.log in the data folder, the
- * run before kept as jsfrecomp-previous.log.
+ * Release builds always log: to jsfrecomp.log in the log folder (the data
+ * folder, or --log-dir's), the run before kept as jsfrecomp-previous.log.
  */
 
 #include "assets.h"
@@ -58,6 +61,8 @@ typedef struct options {
     const char *log;
     const char *program;
     const char *launch_data;    /* a program before this one handed this over */
+    const char *data_dir;       /* --data-dir (--save-dir) */
+    const char *log_dir;        /* --log-dir */
     int         n_set;          /* settings for this run: --NAME VALUE */
     const char *set_name[64], *set_value[64];
     char        set_buf[64][48];
@@ -72,6 +77,9 @@ static const char help_text[] =
     "  --check             check the game files, then exit\n"
     "  --setup             the launcher, on choosing the game files\n"
     "  --log FILE          write the log into FILE\n"
+    "  --data-dir DIR      settings, saves, caches and game files in DIR, for this run\n"
+    "                      (also --save-dir)\n"
+    "  --log-dir DIR       the logs in DIR, for this run\n"
     "\n"
     "Any setting, for this run only (not saved): --NAME VALUE or --NAME=VALUE\n"
     "  --scale 1-8 (or 1.5x...)   --msaa 1|2|4|8      --fxaa 0|1\n"
@@ -128,6 +136,10 @@ static bool parse_args(int argc, char **argv, options *o)
             o->program = argv[++i];
         else if (strcmp(argv[i], "--launch-data") == 0 && i + 1 < argc)
             o->launch_data = argv[++i];
+        else if ((strcmp(argv[i], "--data-dir") == 0 || strcmp(argv[i], "--save-dir") == 0) && i + 1 < argc)
+            o->data_dir = argv[++i];
+        else if (strcmp(argv[i], "--log-dir") == 0 && i + 1 < argc)
+            o->log_dir = argv[++i];
         else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "/?") == 0) {
             tell_player(APP_NAME, help_text);
             return false;
@@ -509,6 +521,17 @@ int main(int argc, char **argv)
 
     if (!parse_args(argc, argv, &opt))
         return 2;
+    /* Before anything asks for a folder (the log, the settings). */
+    {
+        const char *bad = opt.data_dir && !jsf_data_dir_set(opt.data_dir) ? opt.data_dir
+                        : opt.log_dir && !jsf_log_dir_set(opt.log_dir) ? opt.log_dir : NULL;
+        if (bad) {
+            char text[1200];
+            snprintf(text, sizeof text, "cannot make or use the folder %s\n", bad);
+            tell_player(APP_NAME, text);
+            return 2;
+        }
+    }
 #ifdef __ANDROID__
     atexit(remove_running_marker);
 #endif
@@ -518,8 +541,8 @@ int main(int argc, char **argv)
     /* --import-iso and --check answer in the terminal, not the log. */
     if (!opt.log && !opt.import_iso && !opt.check) {
         char log[JSF_PATH_MAX], old[JSF_PATH_MAX];
-        snprintf(log, sizeof log, "%sjsfrecomp.log", jsf_data_dir());
-        snprintf(old, sizeof old, "%sjsfrecomp-previous.log", jsf_data_dir());
+        snprintf(log, sizeof log, "%sjsfrecomp.log", jsf_log_dir());
+        snprintf(old, sizeof old, "%sjsfrecomp-previous.log", jsf_log_dir());
         if (!opt.launch_data) {
             SDL_RemovePath(old);
             SDL_RenamePath(log, old);
@@ -536,6 +559,8 @@ int main(int argc, char **argv)
     {
         const char *dir = jsf_data_dir();      /* first: it sets the note */
         SDL_Log("data folder: %s, %s", dir, jsf_data_dir_note ? jsf_data_dir_note : "");
+        if (strcmp(jsf_log_dir(), dir) != 0)
+            SDL_Log("log folder: %s (--log-dir)", jsf_log_dir());
     }
 
     if (!SDL_Init(opt.check || opt.import_iso ? 0 : SDL_INIT_VIDEO)) {

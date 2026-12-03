@@ -132,6 +132,14 @@ void jsf_settings_log(void);
 const char *jsf_data_dir(void);
 /* Which of those jsf_data_dir chose and why, for the log. */
 extern const char *jsf_data_dir_note;
+/* --data-dir DIR: the data folder for this run (made if missing; a path
+ * separator added). False if it cannot be made. Before jsf_data_dir. */
+bool jsf_data_dir_set(const char *dir);
+/* --log-dir DIR: the logs' folder for this run (made if missing). */
+bool jsf_log_dir_set(const char *dir);
+/* Where the logs go: --log-dir's folder, else the data folder. Ends in a
+ * path separator. */
+const char *jsf_log_dir(void);
 
 /* The log file this run writes, empty without one (main.c); a crash report
  * names it. */

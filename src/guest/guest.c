@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 
 #include <setjmp.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 typedef void (*recomp_func_t)(void);
@@ -134,6 +135,11 @@ bool jsf_guest_init(const void *xbe_data, size_t xbe_size,
             (unsigned long long)g_xbox_mem_offset);
 
     jsf_crash_report_install();
+    {   /* the kernel's own log beside ours (patch 0053), not in the working directory */
+        char klog[JSF_PATH_MAX];
+        snprintf(klog, sizeof klog, "%sxbox_kernel.log", jsf_log_dir());
+        xbox_kernel_set_log_path(klog);
+    }
     xbox_kernel_init();
     {
         /* The console's E: (TDATA, UDATA) holds saves; keep it out of the

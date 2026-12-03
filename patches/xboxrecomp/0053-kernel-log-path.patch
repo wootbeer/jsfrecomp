@@ -1,0 +1,62 @@
+Kernel log: xbox_kernel_set_log_path
+
+xbox_kernel_init opened xbox_kernel.log in the working directory, wherever
+the player started the game from. xbox_kernel_set_log_path(path), called
+before it, names the file instead (NULL or never called: as before). The
+port's --log-dir puts it next to the game's own log. From Orta Recomp's
+patch 0046.
+
+diff --git a/src/kernel/kernel.h b/src/kernel/kernel.h
+--- a/src/kernel/kernel.h
++++ b/src/kernel/kernel.h
+@@ -520,6 +520,9 @@
+ /* Initialize the thunk table - must be called before game code runs */
+ void xbox_kernel_init(void);
+ void xbox_kernel_shutdown(void);
++/* Where xbox_kernel_init opens xbox_kernel.log (NULL: the working
++ * directory, as before). Call before xbox_kernel_init. */
++void xbox_kernel_set_log_path(const char *path);
+ 
+ /* Resolve a kernel ordinal to a function/data pointer */
+ ULONG_PTR xbox_resolve_ordinal(ULONG ordinal);
+diff --git a/src/kernel/kernel_thunks.c b/src/kernel/kernel_thunks.c
+--- a/src/kernel/kernel_thunks.c
++++ b/src/kernel/kernel_thunks.c
+@@ -22,6 +22,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdarg.h>
++#include <string.h>
+ #include <time.h>
+ 
+ extern ptrdiff_t g_xbox_mem_offset;
+@@ -391,6 +392,20 @@
+  *   3. Thunk table (all 147 entries)
+  * ============================================================================ */
+ 
++/* xbox_kernel_set_log_path: the kernel log's path, or empty for
++ * xbox_kernel.log in the working directory. */
++static char g_log_path[1024];
++
++void xbox_kernel_set_log_path(const char *path)
++{
++    if (!path) {
++        g_log_path[0] = '\0';
++        return;
++    }
++    strncpy(g_log_path, path, sizeof g_log_path - 1);
++    g_log_path[sizeof g_log_path - 1] = '\0';
++}
++
+ void xbox_kernel_init(void)
+ {
+     ULONG resolved = 0;
+@@ -403,7 +418,7 @@
+     g_log_cs_init = TRUE;
+ 
+     /* Try to open log file, fall back to stderr */
+-    g_log_file = fopen("xbox_kernel.log", "w");
++    g_log_file = fopen(g_log_path[0] ? g_log_path : "xbox_kernel.log", "w");
+ 
+     /* Set log level from environment variable if present */
+     const char* log_env = getenv("XBOX_LOG_LEVEL");

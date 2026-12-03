@@ -46,6 +46,13 @@ Known issues:
   on Android (untested)
 - Save slots, shader cache
 
+## Logs
+
+A release build writes `jsfrecomp.log` in its data folder (next to the
+executable, portable) and keeps the run before as `jsfrecomp-previous.log`;
+xbox_kernel.log is written next to it. `--data-dir DIR` and `--log-dir DIR`
+put the data and the logs somewhere else for that run.
+
 ## Game files
 
 You need your own copy of **Star Wars Jedi Starfighter (USA)**: the disc

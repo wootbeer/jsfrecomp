@@ -99,7 +99,14 @@ JediStarfighterRecomp --boot           start the game at once, without the launc
 JediStarfighterRecomp --log FILE       write the log straight into FILE (on Windows,
                             use this instead of piping through PowerShell,
                             which can stall the game)
+JediStarfighterRecomp --data-dir DIR   settings, saves, caches and imported game files
+                            in DIR for this run (also --save-dir)
+JediStarfighterRecomp --log-dir DIR    the logs in DIR for this run
 ```
+
+A release build logs to `jsfrecomp.log` (the run before kept as
+`jsfrecomp-previous.log`) in the data folder, or in `--log-dir`'s;
+`xbox_kernel.log` is written next to it.
 
 ## 6. Package a release
 
