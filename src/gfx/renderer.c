@@ -301,7 +301,7 @@ typedef struct frame_data {
 
 static void note_new_textures(const jsf_draw *d);
 
-static frame_data pool[6];   /* recording, handed over, being paired, and the two drawn */
+static frame_data pool[7];   /* recording, handed over, taken (held_new), being paired, and the two drawn */
 /* F: the frame being recorded (rec_F) -- one for all the game's threads,
  * which take turns under the guest CPU lock: kept per thread, a second
  * game thread that draws went on with a slot of its own from long before,
@@ -331,6 +331,12 @@ void jsf_gfx_take_frame_counts(uint32_t *drawn, uint32_t *dropped)
 static frame_data *held_cur;        /* the main thread's newest */
 static frame_data *held_prev;       /* and the one before it */
 static frame_data *held_next;       /* the newest, being paired with held_cur (pair_main) */
+/* Taken by the main thread (ready = NULL) and not yet in a slot above: it
+ * may wait in pair_finished for the pairing before meanwhile, and a frame
+ * handed over then got this one back from free_frame, reset and recorded
+ * into it while it was about to be paired and drawn (Concept of Love: an
+ * access violation on the pairing thread after ten minutes of play). */
+static frame_data *held_new;
 static bool game_done;              /* the game thread has ended */
 static int init_w, init_h, init_state;  /* jsf_gfx_init asked of the main thread:
                                          * 1 asked, 2 done, 3 failed */
@@ -6948,7 +6954,7 @@ static frame_data *free_frame(void)
 {
     for (int i = 0; i < (int)SDL_arraysize(pool); i++)
         if (&pool[i] != F && &pool[i] != ready && &pool[i] != held_cur && &pool[i] != held_prev
-            && &pool[i] != held_next)
+            && &pool[i] != held_next && &pool[i] != held_new)
             return &pool[i];
     return NULL;
 }
@@ -7527,8 +7533,10 @@ void jsf_gfx_main_loop(void)
             return;
         }
         f = ready && !skip_odd_frame(ready, cap30) ? ready : NULL;
-        if (f)
+        if (f) {
             ready = NULL;
+            held_new = f;       /* until it has its slot, below */
+        }
         win_games += f != NULL;
         SDL_UnlockMutex(q_lock);
 
@@ -7549,6 +7557,7 @@ void jsf_gfx_main_loop(void)
             held_prev = cur;
             held_cur = f;
         }
+        held_new = NULL;
         SDL_UnlockMutex(q_lock);
 
         if (f) {
