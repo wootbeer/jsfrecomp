@@ -2988,12 +2988,14 @@ static float hud_anchor(const float b[4], int rtw, int rth)
          * wide screen, along the top and bottom too */
         return (b[0] + b[2]) / (float)rtw - 1.0f;
     }
-    /* HUD Edges: a piece centered in the top or bottom part of the screen
-     * (out of the middle sixth, where the crosshair and the brackets are)
-     * and in a side third goes to that side: the corner panels, the target
-     * display and its label. */
-    if (!jsf_settings_get()->hud_edges || hud_menu() ||
-        !(cy <= 0.42f * (float)rth || cy >= 0.58f * (float)rth))
+    /* HUD Edges: a piece centered in the bottom part of the screen (below
+     * the middle sixth, where the crosshair and the brackets are) and in a
+     * side third goes to that side: the two corner panels, the target
+     * display and its label. The top keeps the game's layout: the wingmen's
+     * command panel slides in there from the right, crossed into the right
+     * third and jumped to the side once open (owner's report), and the
+     * tutorial's controller picture is no corner panel either. */
+    if (!jsf_settings_get()->hud_edges || hud_menu() || cy < 0.58f * (float)rth)
         return 0.0f;
     if (b[0] < w3 && b[2] <= 2.0f * w3)
         return side_piece(b, -1.0f);
