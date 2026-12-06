@@ -3345,7 +3345,14 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
             if (hud_marker_draw && jsf_widescreen_arrow_place(wx, wy, wz, &ax)) {
                 int rtw, rth;
                 target_size(&rtw, &rth);
-                hud_marker_arrow = 2.0f * ax / (float)rtw - 1.0f;
+                /* by the left or right border (corners too): against that
+                 * side of the wide screen, as the 4:3 picture had it against
+                 * its own; along the top or bottom, where its x is on the
+                 * wide screen. All the arrow's pieces alike, by its widget.
+                 * Placed by its x everywhere, it stood a tenth of the screen
+                 * in from the sides, more in the corners (owner's report). */
+                hud_marker_arrow = ax < 0.15f * (float)rtw ? -1.0f : ax > 0.85f * (float)rtw ? 1.0f
+                                 : 2.0f * ax / (float)rtw - 1.0f;
             }
         }
         if (jsf_gfx_capturing()) {
