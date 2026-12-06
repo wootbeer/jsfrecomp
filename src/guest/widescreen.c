@@ -222,7 +222,12 @@ void jsf_widescreen_marker_nearest(float wx, float wy, float wz, char *out, int 
             shown++;
         }
     if (!shown)
-        snprintf(out, (size_t)len, "nothing at that x (%d moves)", nmoves);
+        n = snprintf(out, (size_t)len, "nothing at that x (%d moves)", nmoves);
+    {
+        float ax;
+        if (n < len && jsf_widescreen_arrow_place(wx, wy, wz, &ax))
+            snprintf(out + n, (size_t)(len - n), " arrow's at %.2f", ax);
+    }
 }
 
 /* Whether a HUD piece drawn at world (x, y, z) is a target marker's: the
@@ -256,10 +261,13 @@ static void arrow_node_add(uint32_t node)
 
 /* A marker piece drawn at world (x, y, z) within 60 of the 4:3 picture's
  * pixels of an arrow being shown (the arrow, and the arcs and triangle
- * drawn with it at the border): the arrow's x in *ax. */
+ * drawn with it at the border), on the arrow's layer: the arrow's x in
+ * *ax. The layer (y, the node's +0x80) keeps the bracket and the shield
+ * marker out: they sit at 4000 and up, the arrow and its arcs about 2100
+ * to 2200, and a bracket half off the screen has the arrow at its own
+ * place (owner's report: a defended target's marker jumped to the edge). */
 bool jsf_widescreen_arrow_place(float x, float y, float z, float *ax)
 {
-    (void)y;
     for (int i = 0; i < MAX_ARROW_NODES; i++) {
         uint32_t c = arrow_nodes[i].node;
         float dx, dy;
@@ -267,7 +275,7 @@ bool jsf_widescreen_arrow_place(float x, float y, float z, float *ax)
             continue;
         dx = MEMF(c + 0x78) - x;
         dy = MEMF(c + 0x7C) - z;
-        if (dx * dx + dy * dy <= 60.0f * 60.0f) {
+        if (dx * dx + dy * dy <= 60.0f * 60.0f && fabsf(MEMF(c + 0x80) - y) <= 300.0f) {
             *ax = MEMF(c + 0x78);
             return true;
         }
