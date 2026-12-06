@@ -100,9 +100,9 @@ bool jsf_widescreen_arrow_at(float x, float y, int w, int h);
 bool jsf_widescreen_marker_at(float x, float y);
 /* Whether a HUD piece drawn at world (x, y), its pixel position, is a
  * target marker's (placed on what it marks, every frame). */
-bool jsf_widescreen_marker_place(float x, float y);
+bool jsf_widescreen_marker_place(float x, float y, float z);
 /* The capture's log: what is nearest to (x, y). */
-void jsf_widescreen_marker_nearest(float x, float y, char *out, int len);
+void jsf_widescreen_marker_nearest(float x, float y, float z, char *out, int len);
 /* The aspect setting asks for 4:3 in a widescreen game or the other way:
  * that takes a restart (16:9 and 21:9 switch at the next frame). */
 bool jsf_widescreen_needs_restart(void);

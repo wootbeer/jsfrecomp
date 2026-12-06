@@ -130,37 +130,40 @@ static bool marker_sprite_is(uint32_t p)
  * camera on what it marks, every frame -- and the panels' pieces, laid
  * out once, never are, whatever comes and goes on them. */
 #define NODE_SLOTS 8192u
-static struct { uint32_t node; float x, y; uint64_t moved; uint32_t moves; } nodes[NODE_SLOTS];
+static struct { uint32_t node; float x, y, z; uint64_t moved; uint32_t moves; } nodes[NODE_SLOTS];
 /* the places nodes moved to lately: checked against each HUD draw */
 #define MAX_MOVES 4096
-static struct { float x, y; uint64_t frame; } moves[MAX_MOVES];
+static struct { float x, y, z; uint64_t frame; } moves[MAX_MOVES];
 static int nmoves;
 
 void sub_0002EB47_enter(void)
 {
     uint32_t node = g_ecx, v = MEM32(g_esp + 4), h;
-    float x, y;
+    float x, y, z;
 
     if (!node || v < 0x00010000u || v >= 0x08000000u)
         return;
     x = MEMF(v);
     y = MEMF(v + 4);
-    if (!isfinite(x) || !isfinite(y))
+    z = MEMF(v + 8);
+    if (!isfinite(x) || !isfinite(y) || !isfinite(z))
         return;
     h = (node * 2654435761u >> 8) & (NODE_SLOTS - 1);
     for (uint32_t i = 0; i < 16; i++) {
         uint32_t k = (h + i) & (NODE_SLOTS - 1);
         if (nodes[k].node == node) {
-            if (nodes[k].x != x || nodes[k].y != y) {
+            if (nodes[k].x != x || nodes[k].y != y || nodes[k].z != z) {
                 /* moving: twice in ten frames (a piece put once where it
                  * shows, a panel's, is not) */
                 nodes[k].moves = nodes[k].moved + 10 >= ws_frame ? nodes[k].moves + 1 : 1;
                 nodes[k].moved = ws_frame;
                 nodes[k].x = x;
                 nodes[k].y = y;
+                nodes[k].z = z;
                 if (nodes[k].moves >= 2 && nmoves < MAX_MOVES) {
                     moves[nmoves].x = x;
                     moves[nmoves].y = y;
+                    moves[nmoves].z = z;
                     moves[nmoves].frame = ws_frame;
                     nmoves++;
                 }
@@ -171,6 +174,7 @@ void sub_0002EB47_enter(void)
             nodes[k].node = node;
             nodes[k].x = x;
             nodes[k].y = y;
+            nodes[k].z = z;
             nodes[k].moved = 0;
             nodes[k].moves = 0;
             return;
@@ -182,50 +186,57 @@ void sub_0002EB47_enter(void)
  * target marker's: the place of one of the markers' widgets now
  * (marker_sprite_add, their +0x78), or a place a moving node went to in
  * the last three frames. Within a hundredth of a pixel. */
-/* For the capture's log: the nearest marker widget's place and the nearest
- * recent move to (x, y), and how far each is. */
-void jsf_widescreen_marker_nearest(float x, float y, char *out, int len)
+/* A node's place (x, y, z) against a draw's world translation (wx, wy,
+ * wz): x is the screen's x in both; the world's y and z are the node's
+ * y and z in either order (owner's capture: a marker's pieces at the
+ * bracket widget's x exactly, the world's y a layer, 2199 to 4347). */
+static bool same_place(float x, float y, float z, float wx, float wy, float wz)
 {
-    float bd = 1e9f, bx = 0, by = 0, md = 1e9f, mx = 0, my = 0;
-
-    for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
-        uint32_t c = msprites[k].p;
-        float dx, dy, d;
-        if (!c || msprites[k].frame + 3 < ws_frame)
-            continue;
-        dx = MEMF(c + 0x78) - x;
-        dy = MEMF(c + 0x7C) - y;
-        d = dx * dx + dy * dy;
-        if (isfinite(d) && d < bd) {
-            bd = d;
-            bx = MEMF(c + 0x78);
-            by = MEMF(c + 0x7C);
-        }
-    }
-    for (int i = 0; i < nmoves; i++) {
-        float dx = moves[i].x - x, dy = moves[i].y - y, d = dx * dx + dy * dy;
-        if (moves[i].frame + 3 >= ws_frame && d < md) {
-            md = d;
-            mx = moves[i].x;
-            my = moves[i].y;
-        }
-    }
-    snprintf(out, (size_t)len, "widget %.2f,%.2f (%.2f away), move %.2f,%.2f (%.2f away), %d moves", bx, by,
-             bd < 1e9f ? sqrtf(bd) : -1.0f, mx, my, md < 1e9f ? sqrtf(md) : -1.0f, nmoves);
+    if (SDL_fabsf(x - wx) >= 0.01f)
+        return false;
+    return (SDL_fabsf(y - wy) < 0.01f && SDL_fabsf(z - wz) < 0.01f) ||
+           (SDL_fabsf(y - wz) < 0.01f && SDL_fabsf(z - wy) < 0.01f);
 }
 
-bool jsf_widescreen_marker_place(float x, float y)
+/* For the capture's log: the marker widgets and recent moves at the same
+ * x, and how they compare. */
+void jsf_widescreen_marker_nearest(float wx, float wy, float wz, char *out, int len)
+{
+    int n = 0, shown = 0;
+
+    out[0] = 0;
+    for (uint32_t k = 0; k < MARKER_SLOTS && shown < 2; k++) {
+        uint32_t c = msprites[k].p;
+        if (!c || msprites[k].frame + 3 < ws_frame || SDL_fabsf(MEMF(c + 0x78) - wx) >= 0.01f)
+            continue;
+        n += snprintf(out + n, (size_t)(len - n > 0 ? len - n : 0), "widget %.2f,%.2f,%.2f; ", MEMF(c + 0x78),
+                      MEMF(c + 0x7C), MEMF(c + 0x80));
+        shown++;
+    }
+    for (int i = 0; i < nmoves && shown < 4; i++)
+        if (moves[i].frame + 3 >= ws_frame && SDL_fabsf(moves[i].x - wx) < 0.01f) {
+            n += snprintf(out + n, (size_t)(len - n > 0 ? len - n : 0), "move %.2f,%.2f,%.2f; ", moves[i].x, moves[i].y,
+                          moves[i].z);
+            shown++;
+        }
+    if (!shown)
+        snprintf(out, (size_t)len, "nothing at that x (%d moves)", nmoves);
+}
+
+/* Whether a HUD piece drawn at world (x, y, z) is a target marker's: the
+ * place of one of the markers' widgets now (marker_sprite_add, their
+ * +0x78), or a place a moving node went to in the last three frames. */
+bool jsf_widescreen_marker_place(float x, float y, float z)
 {
     for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
         uint32_t c = msprites[k].p;
         if (!c || msprites[k].frame + 3 < ws_frame)
             continue;
-        if (SDL_fabsf(MEMF(c + 0x78) - x) < 0.01f && SDL_fabsf(MEMF(c + 0x7C) - y) < 0.01f)
+        if (same_place(MEMF(c + 0x78), MEMF(c + 0x7C), MEMF(c + 0x80), x, y, z))
             return true;
     }
     for (int i = 0; i < nmoves; i++)
-        if (moves[i].frame + 3 >= ws_frame && SDL_fabsf(moves[i].x - x) < 0.01f &&
-            SDL_fabsf(moves[i].y - y) < 0.01f)
+        if (moves[i].frame + 3 >= ws_frame && same_place(moves[i].x, moves[i].y, moves[i].z, x, y, z))
             return true;
     return false;
 }

@@ -3323,17 +3323,17 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
      * (jsf_widescreen_marker_place). Pretransformed 2D (menus) is not. */
     hud_marker_draw = false;
     if (on_screen() && jsf_widescreen_active() && hud_ortho()) {
-        float wx = st.mat[TS_WORLD][12], wy = st.mat[TS_WORLD][13];
-        hud_marker_draw = jsf_widescreen_marker_place(wx, wy);
+        float wx = st.mat[TS_WORLD][12], wy = st.mat[TS_WORLD][13], wz = st.mat[TS_WORLD][14];
+        hud_marker_draw = jsf_widescreen_marker_place(wx, wy, wz);
         if (jsf_gfx_capturing()) {
             float b[4];
             if (screen_box(base, stride, first, count, b))
             {
-                char nearest[160];
-                jsf_widescreen_marker_nearest(wx, wy, nearest, sizeof nearest);
+                char nearest[256];
+                jsf_widescreen_marker_nearest(wx, wy, wz, nearest, sizeof nearest);
                 if (screen_box(base, stride, first, count, b))
-                    SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x, at %.2f,%.2f: %s; %s", b[0], b[2], b[1],
-                            b[3], st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, wx, wy,
+                    SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x, at %.2f,%.2f,%.2f: %s; %s", b[0], b[2],
+                            b[1], b[3], st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, wx, wy, wz,
                             hud_marker_draw ? "a marker's" : "not a marker's", nearest);
             }
         }
