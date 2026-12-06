@@ -186,16 +186,18 @@ void sub_0002EB47_enter(void)
  * target marker's: the place of one of the markers' widgets now
  * (marker_sprite_add, their +0x78), or a place a moving node went to in
  * the last three frames. Within a hundredth of a pixel. */
-/* A node's place (x, y, z) against a draw's world translation (wx, wy,
- * wz): x is the screen's x in both; the world's y and z are the node's
- * y and z in either order (owner's capture: a marker's pieces at the
- * bracket widget's x exactly, the world's y a layer, 2199 to 4347). */
+/* A node's place (x, y, z: +0x78) against a draw's world translation
+ * (wx, wy, wz): the world's x and z are the screen's x and y, the node's
+ * x and y; the world's y is a layer, the node's z through its parents
+ * (owner's capture: the green bracket's widget at 646.02, 369.01, 2200,
+ * its pieces drawn at 646.02, 4207.87, 369.01). Checked on five captures:
+ * every marker piece (brackets, arcs, the lead triangle) matches, no
+ * panel piece does. */
 static bool same_place(float x, float y, float z, float wx, float wy, float wz)
 {
-    if (SDL_fabsf(x - wx) >= 0.01f)
-        return false;
-    return (SDL_fabsf(y - wy) < 0.01f && SDL_fabsf(z - wz) < 0.01f) ||
-           (SDL_fabsf(y - wz) < 0.01f && SDL_fabsf(z - wy) < 0.01f);
+    (void)z;
+    (void)wy;
+    return SDL_fabsf(x - wx) < 0.01f && SDL_fabsf(y - wz) < 0.01f;
 }
 
 /* For the capture's log: the marker widgets and recent moves at the same

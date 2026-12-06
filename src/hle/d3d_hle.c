@@ -2861,16 +2861,18 @@ static bool in_big_piece(const float b[4], float a)
 {
     float cx = 0.5f * (b[0] + b[2]), cy = 0.5f * (b[1] + b[3]);
 
-    /* This frame's, drawn before it: a panel's lights and meters come
-     * after the panel, the target markers before every panel. With last
-     * frame's too, a reticle near the tutorial's controller picture (big,
-     * top right) took it for a panel and its top half went to the side. */
-    for (int i = 0; i < nbig_pieces[big_fill]; i++) {
-        const float *p = big_pieces[big_fill][i].b;
-        if (big_pieces[big_fill][i].anchor == a && cx >= p[0] - 8.0f && cx <= p[2] + 8.0f &&
-            cy >= p[1] - 8.0f && cy <= p[3] + 8.0f)
-            return true;
-    }
+    /* This frame's and the last's: some of a panel's pieces are drawn
+     * before it (the green diamond by the left panel). Target markers,
+     * known by their place (hud_marker_draw), never get here: they had
+     * taken the tutorial's controller picture (big, top right) for a
+     * panel. */
+    for (int f = 0; f < 2; f++)
+        for (int i = 0; i < nbig_pieces[f]; i++) {
+            const float *p = big_pieces[f][i].b;
+            if (big_pieces[f][i].anchor == a && cx >= p[0] - 8.0f && cx <= p[2] + 8.0f &&
+                cy >= p[1] - 8.0f && cy <= p[3] + 8.0f)
+                return true;
+        }
     return false;
 }
 
