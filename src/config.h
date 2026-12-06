@@ -101,6 +101,8 @@ bool jsf_widescreen_marker_at(float x, float y);
 /* Whether a HUD piece drawn at world (x, y), its pixel position, is a
  * target marker's (placed on what it marks, every frame). */
 bool jsf_widescreen_marker_place(float x, float y, float z);
+/* Whether a marker piece drawn there is a marker's off-screen arrow. */
+bool jsf_widescreen_arrow_place(float x, float y, float z, float *ax);
 /* The capture's log: what is nearest to (x, y). */
 void jsf_widescreen_marker_nearest(float x, float y, float z, char *out, int len);
 /* The aspect setting asks for 4:3 in a widescreen game or the other way:

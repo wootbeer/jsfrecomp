@@ -123,6 +123,7 @@ typedef struct {
     float b[4];             /* bounds, the game's pixels */
     bool full, tex;         /* as wide as the screen; textured */
     bool marker;            /* a target's marker's sprite (hud_marker_draw) */
+    float arrow;            /* and its arrow's place (hud_marker_arrow) */
     uint32_t tex0;          /* its texture's address */
     float k, at;            /* the squeeze it got */
 } flat_rec;
@@ -130,6 +131,9 @@ static flat_rec *flat_recs;
 /* The draw being made is a target's marker's (jsf_widescreen_marker_place):
  * hud_anchor puts it with the 3D it marks, never with a panel. */
 static bool hud_marker_draw;
+/* and, an off-screen arrow's piece, where the arrow is: normalised x of
+ * its widget's place on the 4:3 border (NAN: not an arrow's) */
+static float hud_marker_arrow = NAN;
 static uint32_t nflat_recs, cap_flat_recs;
 static void resqueeze_frame(int state);
 static void keep_groups_whole(void);
@@ -2977,8 +2981,11 @@ static float hud_anchor(const float b[4], int rtw, int rth)
      * were (close around a target, over a panel or not) took panels'
      * pieces for markers' and markers' for panels'. */
     if (hud_marker_draw) {
-        if (near_border && jsf_widescreen_arrow_at(cx, cy0, rtw, rth))
-            return (b[0] + b[2]) / (float)rtw - 1.0f;
+        /* the arrow, all its pieces, where its widget is on the border
+         * (placed in the wide picture's x squeezed: widescreen.c); the rest
+         * of a marker about the middle */
+        if (!isnan(hud_marker_arrow))
+            return hud_marker_arrow;
         return 0.0f;
     }
     if (!hud_menu() && b[2] - b[0] < (float)rtw / 5.0f && near_border && !in_a_panel(b) &&
@@ -3049,8 +3056,10 @@ static void squeeze_for(const flat_rec *r, int s, float *k, float *at)
     *k = jsf_widescreen_k();
     overlay_screen = s == 1;        /* piece_anchor's rules for s, recording nothing */
     hud_marker_draw = r->marker;
+    hud_marker_arrow = r->arrow;
     *at = piece_anchor(r->b, rtw, rth, false);
     hud_marker_draw = false;
+    hud_marker_arrow = NAN;
     overlay_screen = over;
 }
 
@@ -3326,9 +3335,19 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
      * marker's at a place the game moves it to every frame
      * (jsf_widescreen_marker_place). Pretransformed 2D (menus) is not. */
     hud_marker_draw = false;
+    hud_marker_arrow = NAN;
     if (on_screen() && jsf_widescreen_active() && hud_ortho()) {
         float wx = st.mat[TS_WORLD][12], wy = st.mat[TS_WORLD][13], wz = st.mat[TS_WORLD][14];
         hud_marker_draw = jsf_widescreen_marker_place(wx, wy, wz);
+        hud_marker_arrow = NAN;
+        {
+            float ax;
+            if (hud_marker_draw && jsf_widescreen_arrow_place(wx, wy, wz, &ax)) {
+                int rtw, rth;
+                target_size(&rtw, &rth);
+                hud_marker_arrow = 2.0f * ax / (float)rtw - 1.0f;
+            }
+        }
         if (jsf_gfx_capturing()) {
             float b[4];
             if (screen_box(base, stride, first, count, b))
@@ -3384,6 +3403,7 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
         rec.tex = st.tex[0] != 0;
         rec.tex0 = st.tex[0];
         rec.marker = hud_marker_draw;
+        rec.arrow = hud_marker_arrow;
         rec.k = hud_k;
         rec.at = hud_at;
     }

@@ -228,6 +228,53 @@ void jsf_widescreen_marker_nearest(float wx, float wy, float wz, char *out, int 
 /* Whether a HUD piece drawn at world (x, y, z) is a target marker's: the
  * place of one of the markers' widgets now (marker_sprite_add, their
  * +0x78), or a place a moving node went to in the last three frames. */
+/* The markers' off-screen arrows (each marker's +0x80 widget, placed on
+ * the 4:3 border by 0x00122445 on), the last few frames: a marker piece
+ * at one's place is the arrow's. Told by the direction to its target,
+ * pieces near the edge of the 10 degrees allowed went from the border to
+ * the middle and back (owner's report: the arrows jumped about). */
+#define MAX_ARROW_NODES 64
+static struct { uint32_t node; uint64_t frame; } arrow_nodes[MAX_ARROW_NODES];
+
+static void arrow_node_add(uint32_t node)
+{
+    int free_i = -1;
+
+    for (int i = 0; i < MAX_ARROW_NODES; i++) {
+        if (arrow_nodes[i].node == node) {
+            arrow_nodes[i].frame = ws_frame;
+            return;
+        }
+        if (free_i < 0 && (!arrow_nodes[i].node || arrow_nodes[i].frame + 120 < ws_frame))
+            free_i = i;
+    }
+    if (free_i >= 0) {
+        arrow_nodes[free_i].node = node;
+        arrow_nodes[free_i].frame = ws_frame;
+    }
+}
+
+/* A marker piece drawn at world (x, y, z) within 60 of the 4:3 picture's
+ * pixels of an arrow being shown (the arrow, and the arcs and triangle
+ * drawn with it at the border): the arrow's x in *ax. */
+bool jsf_widescreen_arrow_place(float x, float y, float z, float *ax)
+{
+    (void)y;
+    for (int i = 0; i < MAX_ARROW_NODES; i++) {
+        uint32_t c = arrow_nodes[i].node;
+        float dx, dy;
+        if (!c || arrow_nodes[i].frame + 3 < ws_frame)
+            continue;
+        dx = MEMF(c + 0x78) - x;
+        dy = MEMF(c + 0x7C) - z;
+        if (dx * dx + dy * dy <= 60.0f * 60.0f) {
+            *ax = MEMF(c + 0x78);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool jsf_widescreen_marker_place(float x, float y, float z)
 {
     for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
@@ -402,8 +449,12 @@ void sub_00121A12(void)
                 marked[arrow_fill][nmarked[arrow_fill]][2] = r < 120.0f ? r : 120.0f;
                 nmarked[arrow_fill]++;
             }
-            if (arg == 1u || xs - r < 0.0f || xs + r > (float)w || y - r < 0.0f || y + r > (float)h)
+            if (arg == 1u || xs - r < 0.0f || xs + r > (float)w || y - r < 0.0f || y + r > (float)h) {
+                uint32_t an = MEM32(g_ecx + 0x80u);     /* the arrow widget, shown */
                 arrow_add(xs - 0.5f * (float)w, y - 0.5f * (float)h);
+                if (an >= 0x00010000u && an < 0x08000000u && !(an & 3u))
+                    arrow_node_add(an);
+            }
             if (logged++ < 3)
                 SDL_Log("widescreen: target marker test%s, x %.1f -> %.1f (y %.1f, radius %.1f, screen %d x %d, "
                         "from %08x)", arg ? " (behind)" : "", x, xs, y, r, w, h, back);
