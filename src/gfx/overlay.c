@@ -942,7 +942,7 @@ static float value_of(int item, char *v, size_t n)
         break;
     case ITEM_ASPECT: snprintf(v, n, "%s", aspects[s->aspect]); break;
     case ITEM_FIT:    snprintf(v, n, "%s", fits[s->fit]); break;
-    case ITEM_HUD:    snprintf(v, n, "%s", s->hud_edges ? "Edges" : "Centered"); break;
+    case ITEM_HUD:    snprintf(v, n, "%s", s->hud_edges ? "Edges (beta)" : "Centered"); break;
     case ITEM_MOVIES: {
         static const char *mfits[JSF_MOVIE_COUNT] = { "Original", "Bars", "Stretch", "Zoom" };
         snprintf(v, n, "%s", mfits[s->movie_fit]);
@@ -1100,7 +1100,7 @@ static const char *help_of(int item)
     case ITEM_ASPECT:
         return jsf_widescreen_needs_restart() ? "Restart to switch 4:3/wide." : "Wider shows more to the sides.";
     case ITEM_FIT:    return "Bars, stretched or zoomed.";
-    case ITEM_HUD:    return "Wide: HUD centered or at edges.";
+    case ITEM_HUD:    return "Edges is beta: pieces may stray.";
     case ITEM_MOVIES: {
         static const char *helps[JSF_MOVIE_COUNT] = { "As the game frames it.", "The whole film, its own shape.",
                                                       "Film stretched to the window.", "Film fills; edges cut off." };

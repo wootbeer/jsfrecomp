@@ -7209,7 +7209,10 @@ static void draw_frame_main(frame_data *f, frame_data *prev, float t)
 #endif
     if (shot)
         save_screenshot(&cmd, shot_dir, "frame");
-    else if (!prev && in_capture(f->frame)) {
+    else if (!prev && in_capture(f->frame) && SDL_getenv("JSF_CAPTURE_IMAGE") &&
+             SDL_getenv("JSF_CAPTURE_IMAGE")[0] == '1') {
+        /* the picture only with JSF_CAPTURE_IMAGE=1: at a high render scale
+         * it is tens of megabytes, and the log says what was drawn */
         save_screenshot(&cmd, ".", "capture");
         SDL_Log("capture: saved capture_%05llu.bmp", (unsigned long long)f->frame);
     }

@@ -127,7 +127,7 @@ typedef struct {
     float k, at;            /* the squeeze it got */
 } flat_rec;
 static flat_rec *flat_recs;
-/* The draw being made is a target's marker's (jsf_widescreen_marker_sprite):
+/* The draw being made is a target's marker's (jsf_widescreen_marker_place):
  * hud_anchor puts it with the 3D it marks, never with a panel. */
 static bool hud_marker_draw;
 static uint32_t nflat_recs, cap_flat_recs;
@@ -3317,30 +3317,24 @@ static void submit_draw(uint32_t type, uint32_t base, uint32_t stride, uint32_t 
             }
         }
     }
-    /* whose sprite this is: a target's marker's, or not (hud_marker_draw) */
+    /* A target marker's piece, or not (hud_marker_draw): the HUD's models
+     * are placed by their world translation, in the screen's pixels; a
+     * marker's at a place the game moves it to every frame
+     * (jsf_widescreen_marker_place). Pretransformed 2D (menus) is not. */
     hud_marker_draw = false;
-    if (on_screen() && jsf_widescreen_active() && !(st.vshader & 1) &&
-        ((st.vshader & 0x00E) == 0x004 || hud_ortho())) {
-        uint32_t sp = jsf_widescreen_marker_sprite(g_esp);
-        hud_marker_draw = sp != 0;
+    if (on_screen() && jsf_widescreen_active() && hud_ortho()) {
+        float wx = st.mat[TS_WORLD][12], wy = st.mat[TS_WORLD][13];
+        hud_marker_draw = jsf_widescreen_marker_place(wx, wy);
         if (jsf_gfx_capturing()) {
             float b[4];
             if (screen_box(base, stride, first, count, b))
-                SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x, object %08x: %s %08x", b[0], b[2], b[1],
-                        b[3], st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, jsf_widescreen_drawn_object(),
-                        sp ? "a marker's sprite" : "not a marker's", sp);
-            if (sp)
-                SDL_Log("capture:   (%s)", jsf_widescreen_marker_how());
-            else if (st.tex[0] && (MEM32(st.tex[0] + 4) == 0x00915000u || MEM32(st.tex[0] + 4) == 0x0091B000u)) {
-                /* a bracket's atlas, not found a marker's: its object's first
-                 * words, to find how it hangs from its sprite */
-                static int dumped;
-                uint32_t o = jsf_widescreen_drawn_object();
-                if (o && dumped++ < 6)
-                    for (uint32_t f = 0; f < 0x100u; f += 0x20)
-                        SDL_Log("capture:   %08x+%02x: %08x %08x %08x %08x %08x %08x %08x %08x", o, f,
-                                MEM32(o + f), MEM32(o + f + 4), MEM32(o + f + 8), MEM32(o + f + 12),
-                                MEM32(o + f + 16), MEM32(o + f + 20), MEM32(o + f + 24), MEM32(o + f + 28));
+            {
+                char nearest[160];
+                jsf_widescreen_marker_nearest(wx, wy, nearest, sizeof nearest);
+                if (screen_box(base, stride, first, count, b))
+                    SDL_Log("capture: hud %.0f-%.0f %.0f-%.0f, texture %08x, at %.2f,%.2f: %s; %s", b[0], b[2], b[1],
+                            b[3], st.tex[0] ? MEM32(st.tex[0] + 4) : 0u, wx, wy,
+                            hud_marker_draw ? "a marker's" : "not a marker's", nearest);
             }
         }
     }

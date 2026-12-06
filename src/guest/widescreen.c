@@ -121,117 +121,124 @@ static bool marker_sprite_is(uint32_t p)
     return false;
 }
 
-/* The object the game is drawing (0x000259AD, its argument: every HUD
- * sprite is drawn through it), for the HUD draws it makes. */
-static uint32_t drawn_obj;
+/* Nodes the game moves (0x0002EB47, the scene node's SetPosition:
+ * thiscall, the node in ecx, a pointer to x, y, z; stored at node+0x78):
+ * where each was put, and the last frame it moved. The in-flight HUD is
+ * 3D through an orthographic projection onto the screen's pixels, a
+ * model's world translation its pixel position: a HUD piece at a place a
+ * node moved to in the last few frames is a marker's -- placed by the
+ * camera on what it marks, every frame -- and the panels' pieces, laid
+ * out once, never are, whatever comes and goes on them. */
+#define NODE_SLOTS 8192u
+static struct { uint32_t node; float x, y; uint64_t moved; uint32_t moves; } nodes[NODE_SLOTS];
+/* the places nodes moved to lately: checked against each HUD draw */
+#define MAX_MOVES 4096
+static struct { float x, y; uint64_t frame; } moves[MAX_MOVES];
+static int nmoves;
 
-void sub_000259AD_enter(void)
+void sub_0002EB47_enter(void)
 {
-    drawn_obj = MEM32(g_esp + 4);
-}
+    uint32_t node = g_ecx, v = MEM32(g_esp + 4), h;
+    float x, y;
 
-unsigned jsf_widescreen_drawn_object(void)
-{
-    return drawn_obj;
-}
-
-/* How the last draw was found to be a marker's (for the capture's log). */
-static char marker_how[64];
-
-const char *jsf_widescreen_marker_how(void)
-{
-    return marker_how;
-}
-
-static bool ptr_ok(uint32_t v)
-{
-    return v >= 0x00010000u && v < 0x08000000u && !(v & 3u);
-}
-
-/* A marker's sprite: the object being drawn is one, or points to one (or
- * to a marker) in its first 0x200 bytes, or one of the objects it points
- * to in its first 0x100 does in its own first 0x40 (a bracket's pieces
- * share a group at +0x68), or a sprite points to the drawn object in its
- * first 0x200 bytes; else one on the guest stack. The answer for an
- * object is kept 30 frames (the HUD's objects last). */
-static uint32_t find_sprite(uint32_t o)
-{
-    if (marker_sprite_is(o)) {
-        snprintf(marker_how, sizeof marker_how, "is one");
-        return o;
-    }
-    for (uint32_t f = 0; f < 0x200u; f += 4) {
-        uint32_t v = MEM32(o + f);
-        if (ptr_ok(v) && marker_sprite_is(v)) {
-            snprintf(marker_how, sizeof marker_how, "object+%x -> it", f);
-            return v;
-        }
-    }
-    for (uint32_t f = 0; f < 0x100u; f += 4) {
-        uint32_t v = MEM32(o + f);
-        if (!ptr_ok(v) || v == o)
-            continue;
-        for (uint32_t g = 0; g < 0x40u; g += 4) {
-            uint32_t w = MEM32(v + g);
-            if (ptr_ok(w) && marker_sprite_is(w)) {
-                snprintf(marker_how, sizeof marker_how, "object+%x -> %08x+%x -> it", f, v, g);
-                return w;
+    if (!node || v < 0x00010000u || v >= 0x08000000u)
+        return;
+    x = MEMF(v);
+    y = MEMF(v + 4);
+    if (!isfinite(x) || !isfinite(y))
+        return;
+    h = (node * 2654435761u >> 8) & (NODE_SLOTS - 1);
+    for (uint32_t i = 0; i < 16; i++) {
+        uint32_t k = (h + i) & (NODE_SLOTS - 1);
+        if (nodes[k].node == node) {
+            if (nodes[k].x != x || nodes[k].y != y) {
+                /* moving: twice in ten frames (a piece put once where it
+                 * shows, a panel's, is not) */
+                nodes[k].moves = nodes[k].moved + 10 >= ws_frame ? nodes[k].moves + 1 : 1;
+                nodes[k].moved = ws_frame;
+                nodes[k].x = x;
+                nodes[k].y = y;
+                if (nodes[k].moves >= 2 && nmoves < MAX_MOVES) {
+                    moves[nmoves].x = x;
+                    moves[nmoves].y = y;
+                    moves[nmoves].frame = ws_frame;
+                    nmoves++;
+                }
             }
+            return;
+        }
+        if (!nodes[k].node || nodes[k].moved + 600 < ws_frame) {
+            nodes[k].node = node;
+            nodes[k].x = x;
+            nodes[k].y = y;
+            nodes[k].moved = 0;
+            nodes[k].moves = 0;
+            return;
         }
     }
+}
+
+/* Whether a HUD piece drawn at world (x, y) -- its pixel position -- is a
+ * target marker's: the place of one of the markers' widgets now
+ * (marker_sprite_add, their +0x78), or a place a moving node went to in
+ * the last three frames. Within a hundredth of a pixel. */
+/* For the capture's log: the nearest marker widget's place and the nearest
+ * recent move to (x, y), and how far each is. */
+void jsf_widescreen_marker_nearest(float x, float y, char *out, int len)
+{
+    float bd = 1e9f, bx = 0, by = 0, md = 1e9f, mx = 0, my = 0;
+
+    for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
+        uint32_t c = msprites[k].p;
+        float dx, dy, d;
+        if (!c || msprites[k].frame + 3 < ws_frame)
+            continue;
+        dx = MEMF(c + 0x78) - x;
+        dy = MEMF(c + 0x7C) - y;
+        d = dx * dx + dy * dy;
+        if (isfinite(d) && d < bd) {
+            bd = d;
+            bx = MEMF(c + 0x78);
+            by = MEMF(c + 0x7C);
+        }
+    }
+    for (int i = 0; i < nmoves; i++) {
+        float dx = moves[i].x - x, dy = moves[i].y - y, d = dx * dx + dy * dy;
+        if (moves[i].frame + 3 >= ws_frame && d < md) {
+            md = d;
+            mx = moves[i].x;
+            my = moves[i].y;
+        }
+    }
+    snprintf(out, (size_t)len, "widget %.2f,%.2f (%.2f away), move %.2f,%.2f (%.2f away), %d moves", bx, by,
+             bd < 1e9f ? sqrtf(bd) : -1.0f, mx, my, md < 1e9f ? sqrtf(md) : -1.0f, nmoves);
+}
+
+bool jsf_widescreen_marker_place(float x, float y)
+{
     for (uint32_t k = 0; k < MARKER_SLOTS; k++) {
         uint32_t c = msprites[k].p;
         if (!c || msprites[k].frame + 3 < ws_frame)
             continue;
-        for (uint32_t f = 0; f < 0x200u; f += 4)
-            if (MEM32(c + f) == o) {
-                snprintf(marker_how, sizeof marker_how, "it+%x -> object", f);
-                return c;
-            }
+        if (SDL_fabsf(MEMF(c + 0x78) - x) < 0.01f && SDL_fabsf(MEMF(c + 0x7C) - y) < 0.01f)
+            return true;
     }
-    return 0;
-}
-
-#define VERDICT_SLOTS 1024u
-static struct { uint32_t o, sprite, gen; uint64_t frame; char how[64]; } verdicts[VERDICT_SLOTS];
-
-unsigned jsf_widescreen_marker_sprite(unsigned esp)
-{
-    uint32_t o = drawn_obj;
-
-    marker_how[0] = 0;
-    if (ptr_ok(o)) {
-        uint32_t k = (o * 2654435761u >> 8) & (VERDICT_SLOTS - 1);
-        if (verdicts[k].o == o && verdicts[k].frame + 30 > ws_frame &&
-            (verdicts[k].sprite || verdicts[k].gen == sprites_new)) {
-            memcpy(marker_how, verdicts[k].how, sizeof marker_how);
-            if (verdicts[k].sprite && !marker_sprite_is(verdicts[k].sprite))
-                verdicts[k].frame = 0;          /* its marker is gone: look again */
-            else
-                return verdicts[k].sprite;
-        }
-        verdicts[k].o = o;
-        verdicts[k].frame = ws_frame;
-        verdicts[k].gen = sprites_new;
-        verdicts[k].sprite = find_sprite(o);
-        memcpy(verdicts[k].how, marker_how, sizeof marker_how);
-        if (verdicts[k].sprite)
-            return verdicts[k].sprite;
-    }
-    for (uint32_t a = esp; a < esp + 0x800u; a += 4) {
-        uint32_t v = MEM32(a);
-        if (ptr_ok(v) && marker_sprite_is(v)) {
-            snprintf(marker_how, sizeof marker_how, "on the stack");
-            return v;
-        }
-    }
-    return 0;
+    for (int i = 0; i < nmoves; i++)
+        if (moves[i].frame + 3 >= ws_frame && SDL_fabsf(moves[i].x - x) < 0.01f &&
+            SDL_fabsf(moves[i].y - y) < 0.01f)
+            return true;
+    return false;
 }
 
 void jsf_widescreen_frame(void)
 {
+    int n = 0;
+
     ws_frame++;
-    drawn_obj = 0;
+    for (int i = 0; i < nmoves; i++)     /* the last three frames' */
+        if (moves[i].frame + 3 >= ws_frame)
+            moves[n++] = moves[i];
+    nmoves = n;
     arrow_fill ^= 1;
     narrows[arrow_fill] = 0;
     nmarked[arrow_fill] = 0;
@@ -353,15 +360,8 @@ void sub_00121A12(void)
             marker_sprite_add(g_ecx);   /* the marker itself */
         for (uint32_t o = 0x78u; o <= 0x98u; o += 4) {
             uint32_t sp = g_ecx ? MEM32(g_ecx + o) : 0;
-            if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u)) {
-                uint32_t root = MEM32(sp + 0x90u);
-                marker_sprite_add(sp);
-                /* what it draws: an arc's piece is the object at +0x90
-                 * (owner's capture: 'it+90 -> object'); the bracket's eight
-                 * pieces, maybe its parts, pointing back to it */
-                if (root >= 0x00010000u && root < 0x08000000u && !(root & 3u))
-                    marker_sprite_add(root);
-            }
+            if (sp >= 0x00010000u && sp < 0x08000000u && !(sp & 3u))
+                marker_sprite_add(sp);      /* a widget: a scene node, its place at +0x78 */
         }
         if (logged++ < 4 && g_ecx)
             SDL_Log("widescreen: marker %08x, its sprites +78.. %08x %08x %08x %08x %08x %08x %08x %08x %08x", g_ecx,
